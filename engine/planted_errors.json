@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "a",
+    "sheet": "Revenue",
+    "ref": "F5",
+    "actual": "=F4*F3",
+    "expected": "=F4*FX_Rate"
+  },
+  {
+    "kind": "b",
+    "sheet": "Revenue",
+    "ref": "J6",
+    "actual": "=J5*1.08",
+    "literal": "1.08",
+    "expected": "=J5"
+  },
+  {
+    "kind": "c",
+    "sheet": "Assumptions",
+    "ref": "B9",
+    "actual": 0.08,
+    "label": "Unused uplift"
+  },
+  {
+    "kind": "d",
+    "sheet": "Revenue",
+    "ref": "H3",
+    "actual": 25,
+    "expected": "=Assumptions!$B$5",
+    "source": "Assumptions!B5"
+  }
+]

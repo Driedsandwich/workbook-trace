@@ -1,0 +1,393 @@
+import { answerQuestion, changeFxRate, countFxReach, EXAMPLES, getFxCell, initEngine, loadGraph, sampleName } from './engine.js';
+import { edgeKey, makeGraph } from './graph.js';
+
+const find = (id) => document.getElementById(id);
+const answerBody = find('answer');
+const question = find('question');
+const askButton = find('ask-button');
+const exampleGroup = find('examples');
+const announcement = find('announcement');
+const drawer = find('query-drawer');
+const fxInput = find('fx-value');
+const fxApply = find('fx-apply');
+const fxReach = find('fx-reach');
+const filePicker = find('workbook-file');
+const dropBox = find('drop-box');
+const fileStatus = find('file-status');
+const useSample = find('use-sample');
+const dialog = find('mcp-dialog');
+
+const modes = {
+  upstream: { title: 'Upstream trace', countLabel: 'upstream cell' },
+  impact: { title: 'Downstream impact', countLabel: 'downstream cell' },
+  audit: { title: 'Workbook audit', countLabel: 'audit finding' },
+  lookup: { title: 'Cell lookup', countLabel: 'matching cell' },
+};
+
+let db;
+let graph;
+let cellsById;
+let paintGraph;
+let fx;
+let answer;
+let selected;
+let pathList;
+let cellData;
+let pathMeta;
+let sampleTransfer;
+let importing = false;
+let currentQuestion;
+
+function el(tag, className, content) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (content != null) element.textContent = content;
+  return element;
+}
+
+function localValue(value) {
+  return value == null ? '—' : String(value);
+}
+
+function installGraph(nextDb, nextGraph, filename) {
+  db?.free();
+  db = nextDb;
+  graph = nextGraph;
+  cellsById = new Map(graph.cells.map((cell) => [cell.id, cell]));
+  paintGraph = makeGraph(find('graph'), graph, (id) => {
+    if (answer?.rows.some((row) => row.cell === id) || answer?.source?.cell === id) {
+      selectCell(id);
+    } else {
+      ask(id);
+    }
+  });
+  const graphMeta = `${graph.sheets.length} sheets · ${graph.cells.length} cells`;
+  find('graph-meta').textContent = graphMeta;
+  find('file-name').textContent = filename;
+  find('file-name').title = filename;
+  find('graph').scrollTo(0, 0);
+  find('graph').tabIndex = 0;
+  find('graph').setAttribute('aria-label', 'Scrollable dependency graph');
+}
+
+function showQueryLog(queries) {
+  drawer.hidden = !queries.length;
+  const list = queries.map(({ title, text, params }) => {
+    const container = el('div');
+    const cypher = el('pre');
+    const parameters = params ? `\n\nParameters ${JSON.stringify(params)}` : '';
+    cypher.append(el('code', '', text + parameters));
+    container.append(el('h3', '', title), cypher);
+    return container;
+  });
+  find('queries').replaceChildren(...list);
+}
+
+function findingEvidence(finding) {
+  switch (finding.rule) {
+    case 'a': return `${finding.formula} · neighbors ${finding.left} and ${finding.right}`;
+    case 'b': return `${finding.formula} · literal ${finding.literals.join(', ')}`;
+    case 'c': return `${finding.label} · value ${localValue(finding.value)}`;
+    case 'd': return `Value ${localValue(finding.value)} · expected reference suggested by neighbors: ${finding.source}`;
+  }
+}
+
+function defaultSelection(result) {
+  const preferred = result.kind === 'upstream' ? fx?.cell : 'Summary!N4';
+  if (result.source) {
+    const candidate = result.rows.find((row) => row.cell === preferred);
+    const longest = result.rows.reduce((best, row) => !best || row.hops > best.hops ? row : best, null);
+    return candidate?.cell ?? longest?.cell ?? result.source.cell;
+  }
+  return result.rows[0]?.cell;
+}
+
+function showAnswerError(message) {
+  answer = null;
+  find('answer-type').textContent = '';
+  answerBody.replaceChildren(el('p', '', message));
+  answerBody.setAttribute('aria-busy', 'false');
+  announcement.textContent = message;
+  showQueryLog([]);
+  if (paintGraph) {
+    paintGraph({ description: 'Workbook cells. No answer path is selected.' });
+    find('graph-selection').textContent = '';
+  }
+}
+
+function renderAnswer(result) {
+  answer = result;
+  selected = defaultSelection(result);
+  pathList = null;
+  cellData = null;
+  const mode = modes[result.kind];
+  find('answer-type').textContent = mode.title;
+  answerBody.replaceChildren();
+  answerBody.setAttribute('aria-busy', 'false');
+  showQueryLog(result.queries);
+
+  if (result.message) {
+    answerBody.append(el('p', '', result.message));
+    announcement.textContent = result.message;
+    selectCell();
+    return;
+  }
+
+  const hero = el('div', 'hero-answer');
+  const metrics = el('div', 'count-line');
+  const countLabel = mode.countLabel + (result.count === 1 ? '' : 's');
+  metrics.append(el('strong', 'result-count', result.count), el('span', 'count-label', countLabel));
+  hero.append(metrics);
+  if (result.source) {
+    const context = el('p', 'secondary answer-context');
+    const displayName = result.kind === 'upstream' ? 'Annual profit' : 'FX rate';
+    const detail = result.source.formula ?? localValue(result.source.value);
+    context.append(`${displayName} · `, el('code', '', result.source.cell), ' · ', el('code', '', detail));
+    hero.append(context);
+  }
+  answerBody.append(hero);
+  announcement.textContent = `${result.count} ${countLabel}`;
+
+  if (result.source) {
+    const pathBar = el('div', 'path-bar');
+    pathMeta = el('span', 'secondary');
+    pathBar.append(el('h3', '', 'Selected dependency path'), pathMeta);
+    pathList = el('ol', 'path-list');
+    answerBody.append(pathBar, pathList);
+  }
+
+  if (result.kind === 'audit' && result.count) {
+    const findings = el('ul', 'finding-list');
+    for (const finding of result.rows) {
+      const item = el('li');
+      const button = el('button', 'finding-button');
+      button.type = 'button';
+      button.dataset.cell = finding.cell;
+      button.append(
+        el('code', '', finding.cell),
+        el('strong', '', finding.reason),
+        el('span', 'secondary', findingEvidence(finding)),
+      );
+      button.addEventListener('click', () => selectCell(finding.cell));
+      item.append(button);
+      findings.append(item);
+    }
+    answerBody.append(findings);
+  } else if (result.count) {
+    const details = el('details', 'answer-list');
+    details.open = result.kind === 'lookup';
+    details.append(el('summary', '', result.kind === 'lookup' ? 'Matching cells' : `Explore all ${result.count} cells`));
+    const grid = el('div', 'result-scroll cell-grid');
+    for (const row of result.rows) {
+      const button = el('button', 'cell-button', row.cell);
+      button.type = 'button';
+      button.dataset.cell = row.cell;
+      if (row.label || cellsById.get(row.cell)?.label) button.title = row.label ?? cellsById.get(row.cell).label;
+      button.addEventListener('click', () => selectCell(row.cell));
+      grid.append(button);
+    }
+    details.append(grid);
+    answerBody.append(details);
+  } else {
+    answerBody.append(el('p', 'secondary', result.source ? 'No other cells are reachable.' : 'No cells matched.'));
+  }
+
+  cellData = el('div', 'cell-data secondary');
+  answerBody.append(cellData);
+  selectCell(selected);
+}
+
+function selectCell(id) {
+  selected = id;
+  const rows = answer?.rows ?? [];
+  const row = rows.find((item) => item.cell === id);
+  const cell = cellsById.get(id);
+  const reached = new Set(rows.map((item) => item.cell));
+  const strongEdges = new Set();
+  const routeCells = new Set();
+  const path = row?.path ?? (answer?.source ? [answer.source.cell] : []);
+  for (const point of path) routeCells.add(point);
+  if (answer?.source) reached.add(answer.source.cell);
+
+  if (path.length > 1) {
+    const directed = answer.kind === 'impact' ? [...path].reverse() : path;
+    directed.slice(1).forEach((to, i) => strongEdges.add(edgeKey({ from: directed[i], to })));
+  } else if (cell && !answer.source) {
+    const neighbors = new Set([id, row?.left, row?.right]);
+    for (const edge of graph.references) {
+      if (answer.kind === 'audit' ? neighbors.has(edge.from) : edge.from === id || edge.to === id) {
+        strongEdges.add(edgeKey(edge));
+      }
+    }
+  }
+
+  if (pathList) {
+    const hops = path.length - 1;
+    pathMeta.textContent = `${hops} ${hops === 1 ? 'link' : 'links'}`;
+    pathList.replaceChildren(...path.map((point) => {
+      const step = cellsById.get(point);
+      const item = el('li', 'path-step');
+      const name = point === answer.source?.cell && answer.kind === 'upstream' ? 'Annual profit'
+        : step.label ?? (step.is_blank ? 'Blank cell' : step.sheet);
+      const context = step.is_input && step.value != null ? ` · ${localValue(step.value)}`
+        : step.period != null && step.period !== 'Year' ? ` · ${step.period}` : '';
+      item.append(el('span', 'step-name', name + context), el('code', 'step-address', point));
+      return item;
+    }));
+  }
+
+  if (cellData) {
+    cellData.replaceChildren();
+    if (cell) {
+      const detail = cell.is_formula ? cell.formula ?? 'Unresolved formula' : localValue(cell.value);
+      const cacheMessage = cell.is_formula
+        ? cell.value == null ? 'No cached formula value' : `Cached value ${localValue(cell.value)}`
+        : cell.label ?? (cell.is_blank ? 'Blank referenced cell' : '');
+      cellData.append(el('code', '', detail), el('span', '', cacheMessage));
+      if (cell.trace_issues?.length) {
+        cellData.append(el('span', '', `Unresolved references: ${cell.trace_issues.join('; ')}`));
+      }
+    }
+  }
+
+  for (const button of answerBody.querySelectorAll('[data-cell]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.cell === id));
+  }
+  find('graph-selection').textContent = cell ? `Selected ${cell.id}` : '';
+  const description = path.length > 1 ? `Highlighted path: ${path.join(', ')}.`
+    : cell ? `Selected ${cell.id}.` : 'No answer path is selected.';
+  paintGraph({ reached, routeCells, strongEdges, focus: id, description });
+}
+
+function ask(text) {
+  if (!db || !text.trim()) return;
+  question.value = text;
+  currentQuestion = text;
+  try {
+    const result = answerQuestion(db, text);
+    renderAnswer(result);
+    for (const button of exampleGroup.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.kind === result.kind));
+    }
+  } catch (error) {
+    showAnswerError(error.message);
+  }
+}
+
+function refreshFxTool() {
+  fx = getFxCell(db);
+  fxInput.disabled = fxApply.disabled = !fx || typeof fx.value !== 'number';
+  fxInput.value = fxInput.disabled ? '' : fx.value;
+  find('fx-address').textContent = fx?.cell ?? '';
+  fxReach.textContent = fx ? `${countFxReach(db, fx.cell)} cells change when FX rate changes`
+    : 'No unique FX rate input found.';
+}
+
+find('ask-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  ask(question.value);
+});
+for (const { question: example, kind } of EXAMPLES) {
+  const button = el('button', 'outline-button', example);
+  button.type = 'button';
+  button.dataset.kind = kind;
+  button.disabled = true;
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => ask(example));
+  exampleGroup.append(button);
+}
+find('fx-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!fx || !Number.isFinite(fxInput.valueAsNumber)) return;
+  try {
+    const value = fxInput.valueAsNumber;
+    changeFxRate(db, fx.cell, value);
+    cellsById.get(fx.cell).value = value;
+    refreshFxTool();
+    if (answer) {
+      const activeCell = selected;
+      renderAnswer(answerQuestion(db, currentQuestion));
+      if (activeCell === answer.source?.cell || answer.rows.some(({ cell }) => cell === activeCell)) selectCell(activeCell);
+    }
+  } catch (error) {
+    fxReach.textContent = error.message;
+  }
+});
+
+find('mcp-button').addEventListener('click', () => dialog.showModal());
+
+async function useFile(file) {
+  if (!file || importing || !sampleTransfer) return;
+  importing = true;
+  filePicker.disabled = useSample.disabled = true;
+  fileStatus.textContent = 'Reading workbook locally…';
+  try {
+    const [{ readXlsx }, { graphFromWorkbook }] = await Promise.all([
+      import('./xlsx-reader.js'),
+      import('./workbook-graph.js'),
+    ]);
+    const nextGraph = graphFromWorkbook(await readXlsx(file));
+    const nextDb = loadGraph({ graph: nextGraph, load_cypher: sampleTransfer.load_cypher });
+    installGraph(nextDb, nextGraph, file.name);
+    refreshFxTool();
+    ask(currentQuestion ?? EXAMPLES[0].question);
+    const formulas = nextGraph.cells.filter(({ is_formula }) => is_formula);
+    const unresolved = formulas.filter(({ trace_issues }) => trace_issues.length).length;
+    const coverage = unresolved
+      ? ` ${unresolved} of ${formulas.length} formulas have unresolved references. Counts may be incomplete.`
+      : ` ${formulas.length} formulas parsed without unresolved references.`;
+    fileStatus.textContent = 'Loaded locally.' + coverage;
+    useSample.hidden = false;
+  } catch (error) {
+    fileStatus.textContent = error.message;
+  } finally {
+    importing = false;
+    filePicker.disabled = useSample.disabled = false;
+  }
+}
+
+function installSample() {
+  const sampleGraph = structuredClone(sampleTransfer.graph);
+  installGraph(loadGraph(sampleTransfer), sampleGraph, sampleName);
+}
+
+useSample.addEventListener('click', () => {
+  installSample();
+  refreshFxTool();
+  ask(currentQuestion ?? EXAMPLES[0].question);
+  fileStatus.textContent = 'Sample workbook loaded.';
+  useSample.hidden = true;
+});
+
+filePicker.addEventListener('change', () => {
+  useFile(filePicker.files[0]);
+  filePicker.value = '';
+});
+dropBox.addEventListener('dragover', (event) => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  dropBox.classList.add('is-dragging');
+});
+dropBox.addEventListener('dragleave', () => dropBox.classList.remove('is-dragging'));
+dropBox.addEventListener('drop', (event) => {
+  event.preventDefault();
+  dropBox.classList.remove('is-dragging');
+  useFile(event.dataTransfer.files[0]);
+});
+
+async function start() {
+  const transferUrl = new URL('./graph_export.json', import.meta.url);
+  const [response] = await Promise.all([fetch(transferUrl), initEngine()]);
+  if (!response.ok) throw new Error(`Could not load the sample workbook graph (HTTP ${response.status}).`);
+  sampleTransfer = await response.json();
+  installSample();
+  refreshFxTool();
+  ask(EXAMPLES[0].question);
+  for (const button of exampleGroup.children) button.disabled = false;
+  askButton.disabled = filePicker.disabled = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (answer) performance.mark('celltrace:first-answer-rendered');
+  }));
+}
+
+start().catch((error) => showAnswerError(error.message));

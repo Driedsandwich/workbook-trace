@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>CellTrace</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="rail masthead-inner">
+      <div class="identity">
+        <span class="wordmark">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M6 6h12v12H6zM6 18 18 6" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M4 4h4v4H4zm12 0h4v4h-4zM4 16h4v4H4zm12 0h4v4h-4z" fill="currentColor"/>
+          </svg>
+          CellTrace
+        </span>
+        <span id="file-name" class="file-name">sample_plan.xlsx</span>
+      </div>
+      <button id="mcp-button" class="outline-button" type="button">Connect your AI agent (MCP)</button>
+    </div>
+  </header>
+
+  <main class="rail">
+    <div class="start-line">
+      <span>Choose an example below or enter a cell address or heading.</span>
+      <span>Your file never leaves your browser. Nothing is uploaded.</span>
+    </div>
+
+    <section class="ask-area" aria-labelledby="ask-heading">
+      <h1 id="ask-heading">Ask your workbook</h1>
+      <form id="ask-form" class="ask-form">
+        <label class="sr-only" for="question">Question or cell lookup</label>
+        <input id="question" name="question" type="text" maxlength="240" placeholder="e.g. Summary!N4 or FX rate" required autocomplete="off">
+        <button class="solid-button" id="ask-button" type="submit" disabled>Ask <span aria-hidden="true">↵</span></button>
+      </form>
+      <div class="example-buttons" id="examples" role="group" aria-label="Example questions"></div>
+    </section>
+
+    <div class="result-layout">
+      <section class="panel answer-panel" aria-labelledby="answer-heading">
+        <div class="panel-heading">
+          <h2 id="answer-heading">Answer</h2>
+          <span id="answer-type" class="panel-meta"></span>
+        </div>
+        <div class="answer-body" id="answer" aria-busy="true" tabindex="-1">
+          <p>Loading the workbook graph…</p>
+        </div>
+        <details class="query-drawer" id="query-drawer" hidden>
+          <summary>Cypher executed in Relate</summary>
+          <div id="queries"></div>
+        </details>
+      </section>
+
+      <div class="graph-column">
+        <section class="panel graph-panel" aria-labelledby="graph-heading">
+          <div class="panel-heading">
+            <h2 id="graph-heading">Dependency graph</h2>
+            <span id="graph-meta" class="panel-meta"></span>
+          </div>
+          <div id="graph" class="graph-surface" role="region"></div>
+          <div class="graph-note">
+            <span><span class="legend-arrow" aria-hidden="true">⟶</span> arrow = depends on</span>
+            <span class="graph-scroll-hint">Swipe or scroll to explore</span>
+            <span id="graph-selection"></span>
+          </div>
+        </section>
+
+        <div class="side-tools">
+          <section class="panel tool-panel">
+            <h2>FX rate <span id="fx-address" class="panel-meta"></span></h2>
+            <form id="fx-form" class="fx-form">
+              <label class="sr-only" for="fx-value">FX rate value</label>
+              <input type="number" step="any" id="fx-value" required disabled>
+              <button class="outline-button" type="submit" id="fx-apply" disabled>Apply</button>
+            </form>
+            <p id="fx-reach" aria-live="polite">Loading dependency reach…</p>
+            <p class="secondary">dependency reach, not recalculated values</p>
+          </section>
+          <section aria-labelledby="drop-heading" class="panel tool-panel drop-panel" id="drop-box">
+            <h2 id="drop-heading">Open a workbook</h2>
+            <p id="drop-copy">Drop an .xlsx file here</p>
+            <div class="workbook-actions">
+              <label for="workbook-file" class="outline-button file-picker">Choose .xlsx</label>
+              <button class="outline-button" type="button" id="use-sample" hidden>Use sample</button>
+            </div>
+            <input class="sr-only" id="workbook-file" type="file" accept=".xlsx" disabled aria-describedby="drop-copy">
+            <p id="file-status" class="secondary" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <footer class="evaluation">
+      <strong>AI answers correct on a 20-question test</strong>
+      <span>without the graph <b>– / 20</b> <span class="eval-arrow">→</span> with the graph <b>– / 20</b></span>
+      <span class="secondary">not measured yet</span>
+    </footer>
+  </main>
+
+  <dialog id="mcp-dialog" aria-labelledby="mcp-title">
+    <header class="dialog-heading">
+      <h2 id="mcp-title">Connect your AI agent</h2>
+      <form method="dialog"><button class="outline-button" aria-label="Close MCP settings">Close</button></form>
+    </header>
+    <p>Example MCP client config for the local CellTrace stdio server. Replace the paths with your local Python, server script, and Relate database.</p>
+    <pre><code>{
+  "mcpServers": {
+    "celltrace": {
+      "command": "/path/to/venv/bin/python",
+      "args": [
+        "/path/to/mcp_server.py",
+        "--db", "/path/to/plan.rl"
+      ]
+    }
+  }
+}</code></pre>
+    <dl class="mcp-tools">
+      <dt><code>trace_upstream</code></dt><dd>List the cells a formula depends on.</dd>
+      <dt><code>impact</code></dt><dd>List the cells that depend on an input.</dd>
+      <dt><code>audit</code></dt><dd>Find unusual formulas and unused inputs.</dd>
+      <dt><code>find_cell</code></dt><dd>Find cells by heading.</dd>
+    </dl>
+    <p class="secondary">The stdio server reads a local .rl file on your machine. This page opens configuration examples only.</p>
+  </dialog>
+
+  <p id="announcement" class="sr-only" role="status"></p>
+  <noscript><p class="rail">Enable JavaScript to run the workbook graph.</p></noscript>
+</body>
+</html>
