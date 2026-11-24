@@ -1,0 +1,205 @@
+{
+ "questions": [
+  {
+   "id": "E01",
+   "prompt": "How many distinct cells are upstream of Germany!H19, including indirect references?",
+   "type": "count",
+   "gold": 115,
+   "group": "trace"
+  },
+  {
+   "id": "E02",
+   "prompt": "What is a shortest upstream path from Summary!C5 to Assumptions!B4, in that order?",
+   "type": "path_up",
+   "gold": [
+    "Summary!C5",
+    "Consolidation!N7",
+    "Germany!N19",
+    "Germany!N16",
+    "Germany!N15",
+    "Assumptions!B4"
+   ],
+   "group": "trace"
+  },
+  {
+   "id": "E03",
+   "prompt": "Which cells does Germany!B16 reference directly?",
+   "type": "set",
+   "gold": [
+    "Germany!B14",
+    "Germany!B15"
+   ],
+   "group": "trace"
+  },
+  {
+   "id": "E04",
+   "prompt": "Which cells are directly aggregated by Summary!C5?",
+   "type": "set",
+   "gold": [
+    "Consolidation!N7",
+    "Consolidation!O7",
+    "Consolidation!P7",
+    "Consolidation!Q7",
+    "Consolidation!R7",
+    "Consolidation!S7",
+    "Consolidation!T7",
+    "Consolidation!U7",
+    "Consolidation!V7",
+    "Consolidation!W7",
+    "Consolidation!X7",
+    "Consolidation!Y7"
+   ],
+   "group": "trace"
+  },
+  {
+   "id": "E05",
+   "prompt": "Which cells are upstream of UnitedStates!L17? Return an empty array if there are none.",
+   "type": "set",
+   "gold": [],
+   "group": "trace"
+  },
+  {
+   "id": "E06",
+   "prompt": "Which cells does the formula in Germany!H16 actually reference directly?",
+   "type": "set",
+   "gold": [
+    "Germany!H14",
+    "Germany!H17"
+   ],
+   "group": "trace"
+  },
+  {
+   "id": "E07",
+   "prompt": "How many distinct downstream cells can Assumptions!B4 reach, including indirect dependents?",
+   "type": "count",
+   "gold": 514,
+   "group": "trace"
+  },
+  {
+   "id": "E08",
+   "prompt": "Does a change to the EUR FX cell Assumptions!B4 reach Germany!H16 through a dependency path?",
+   "type": "bool",
+   "gold": true,
+   "group": "trace"
+  },
+  {
+   "id": "E09",
+   "prompt": "How many distinct cells depend on Canada!U7, directly or indirectly?",
+   "type": "count",
+   "gold": 49,
+   "group": "trace"
+  },
+  {
+   "id": "E10",
+   "prompt": "How many distinct cells reference the reserve rate Assumptions!B26 directly?",
+   "type": "count",
+   "gold": 24,
+   "group": "trace"
+  },
+  {
+   "id": "E11",
+   "prompt": "Does a change to the operating expense rate Assumptions!B25 reach UnitedStates!L18?",
+   "type": "bool",
+   "gold": false,
+   "group": "trace"
+  },
+  {
+   "id": "E12",
+   "prompt": "What is a shortest downstream path from Assumptions!B18 to UnitedStates!F2, in that order?",
+   "type": "path_down",
+   "gold": [
+    "Assumptions!B18",
+    "UnitedStates!B2",
+    "UnitedStates!C2",
+    "UnitedStates!D2",
+    "UnitedStates!E2",
+    "UnitedStates!F2"
+   ],
+   "group": "trace"
+  },
+  {
+   "id": "E13",
+   "prompt": "Which formula cells have matching left and right formula patterns but a different reference pattern of their own? Exclude formulas with hardcoded numeric literals.",
+   "type": "set",
+   "gold": [
+    "Germany!H16",
+    "UnitedStates!P16"
+   ],
+   "group": "audit"
+  },
+  {
+   "id": "E14",
+   "prompt": "Which formulas contain hardcoded numeric literals? Return objects with cell and literals. Keep each literal as the string written in the formula.",
+   "type": "objs_literals",
+   "gold": [
+    {
+     "cell": "Canada!J19",
+     "literals": [
+      "1.08"
+     ]
+    },
+    {
+     "cell": "Germany!X19",
+     "literals": [
+      "1.04"
+     ]
+    }
+   ],
+   "group": "audit"
+  },
+  {
+   "id": "E15",
+   "prompt": "Which assumption input cells are never referenced by any formula?",
+   "type": "set",
+   "gold": [
+    "Assumptions!B28",
+    "Assumptions!B29"
+   ],
+   "group": "audit"
+  },
+  {
+   "id": "E16",
+   "prompt": "Which cells copy an assumption as a literal while their left and right neighbors directly reference that assumption? Return objects with cell and source.",
+   "type": "objs_source",
+   "gold": [
+    {
+     "cell": "Canada!X17",
+     "source": "Assumptions!B25"
+    },
+    {
+     "cell": "UnitedStates!L17",
+     "source": "Assumptions!B25"
+    }
+   ],
+   "group": "audit"
+  },
+  {
+   "id": "E17",
+   "prompt": "Does the workbook contain a circular reference?",
+   "type": "bool",
+   "gold": false,
+   "group": "audit"
+  },
+  {
+   "id": "E18",
+   "prompt": "What is the input cell with the heading \"FX rate EUR (USD per EUR)\"?",
+   "type": "cell",
+   "gold": "Assumptions!B4",
+   "group": "lookup"
+  },
+  {
+   "id": "E19",
+   "prompt": "What is the input cell with the heading \"Reserve rate\"?",
+   "type": "cell",
+   "gold": "Assumptions!B26",
+   "group": "lookup"
+  },
+  {
+   "id": "E20",
+   "prompt": "How many distinct cells on Assumptions are upstream of the final annual net operating profit in Summary!C5, including indirect references?",
+   "type": "count",
+   "gold": 26,
+   "group": "trace"
+  }
+ ]
+}
