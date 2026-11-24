@@ -233,7 +233,7 @@ def main():
     summary = {"model": a.model, "runs": a.runs, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for cond in a.conds.split(","):
         for run in range(1, a.runs + 1):
-            wd = Path(tempfile.mkdtemp(prefix=f"celltrace_evaleval_{cond}_"))
+            wd = Path(tempfile.mkdtemp(prefix=f"celltrace_eval_{cond}_"))
             extra = ["--mcp-config", str(mcp_path), "--strict-mcp-config", "--allowedTools", tools] if cond == "C" else []
             rc, secs, meta, err = run_claude(prompts[cond], a.model, wd, extra, a.timeout)
             text = meta.get("result", "") if isinstance(meta, dict) else ""
