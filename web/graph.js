@@ -13,6 +13,16 @@ function svgNode(kind, attrs = {}, content) {
 
 export const edgeKey = ({ from, to }) => JSON.stringify([from, to]);
 
+export function cellHeading(cell) {
+  if (cell.is_blank) return 'Blank cell';
+  const headings = [cell.label, cell.period].map((value) => String(value ?? '').trim()).filter(Boolean);
+  if (headings.length) return [...new Set(headings)].join(' · ');
+  if ((cell.row === 1 || cell.col === 1) && !cell.is_formula && typeof cell.value === 'string') {
+    return cell.value.trim() || cell.ref;
+  }
+  return cell.ref;
+}
+
 export function makeGraph(container, graph, onChooseCell) {
   const rank = (name) => {
     const index = preferredOrder.indexOf(name);
@@ -98,14 +108,18 @@ export function makeGraph(container, graph, onChooseCell) {
   const backgroundEdges = svgNode('g', { class: 'background-edges' });
   const selectionEdges = svgNode('g', { class: 'selection-edges' });
   const nodes = svgNode('g');
-  for (const edge of graph.references) backgroundEdges.append(svgNode('path', { d: route(edge) }));
-  const edgeByKey = new Map(graph.references.map((edge) => [edgeKey(edge), edge]));
+  const edges = new Map();
+  for (const edge of graph.references) {
+    const line = svgNode('path', { d: route(edge) });
+    backgroundEdges.append(line);
+    edges.set(edgeKey(edge), { edge, line });
+  }
 
   const nodeByCell = new Map();
   for (const cell of graph.cells) {
     const { x, y } = positions.get(cell.id);
     const group = svgNode('g', { class: 'graph-node' });
-    const title = svgNode('title', {}, cell.label ? `${cell.id} · ${cell.label}` : cell.id);
+    const title = svgNode('title', {}, `${cell.id} · ${cellHeading(cell)}`);
     const dot = svgNode('circle', { class: 'cell-dot', cx: x, cy: y, r: 2.65 });
     const hit = svgNode('circle', { class: 'cell-hit', cx: x, cy: y, r: 6.3 });
     hit.addEventListener('click', () => onChooseCell(cell.id));
@@ -124,9 +138,11 @@ export function makeGraph(container, graph, onChooseCell) {
       node.classList.toggle('on-route', routeCells.has(id));
       node.classList.toggle('focus-cell', id === focus);
     }
+    backgroundEdges.classList.toggle('has-selection', strongEdges.size > 0);
+    for (const [key, { line }] of edges) line.classList.toggle('on-route', strongEdges.has(key));
     selectionEdges.replaceChildren();
     for (const key of strongEdges) {
-      const edge = edgeByKey.get(key);
+      const edge = edges.get(key)?.edge;
       if (!edge) continue;
       const d = route(edge, 5);
       selectionEdges.append(

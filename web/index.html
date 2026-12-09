@@ -22,14 +22,16 @@
         </span>
         <span id="file-name" class="file-name">sample_plan.xlsx</span>
       </div>
-      <button id="mcp-button" class="outline-button" type="button">Connect your AI agent (MCP)</button>
+      <div class="mcp-action">
+        <button id="mcp-button" class="outline-button" type="button" aria-describedby="mcp-note">Connect your AI agent (MCP)</button>
+        <p id="mcp-note" class="secondary">Shows setup instructions only. Nothing is sent.</p>
+      </div>
     </div>
   </header>
 
   <main class="rail">
     <div class="start-line">
       <span>Choose an example below or enter a cell address or heading.</span>
-      <span>Your file never leaves your browser. Nothing is uploaded.</span>
     </div>
 
     <section class="ask-area" aria-labelledby="ask-heading">
@@ -52,7 +54,7 @@
           <p>Loading the workbook graph…</p>
         </div>
         <details class="query-drawer" id="query-drawer" hidden>
-          <summary>Cypher executed in Relate</summary>
+          <summary><span class="term-hint" title="the graph query Relate ran">Cypher</span> executed in <span class="term-hint" title="embedded graph database running in your browser">Relate</span></summary>
           <div id="queries"></div>
         </details>
       </section>
@@ -85,29 +87,109 @@
           <section aria-labelledby="drop-heading" class="panel tool-panel drop-panel" id="drop-box">
             <h2 id="drop-heading">Open a workbook</h2>
             <p id="drop-copy">Drop an .xlsx file here</p>
+            <p id="drop-note" class="secondary">Read inside this browser tab. Nothing is uploaded.</p>
             <div class="workbook-actions">
               <label for="workbook-file" class="outline-button file-picker">Choose .xlsx</label>
               <button class="outline-button" type="button" id="use-sample" hidden>Use sample</button>
             </div>
-            <input class="sr-only" id="workbook-file" type="file" accept=".xlsx" disabled aria-describedby="drop-copy">
+            <input class="sr-only" id="workbook-file" type="file" accept=".xlsx" disabled aria-describedby="drop-copy drop-note">
             <p id="file-status" class="secondary" aria-live="polite"></p>
           </section>
         </div>
       </div>
     </div>
 
-    <footer class="evaluation">
-      <strong>AI answers correct on a 20-question test</strong>
-      <span>without the graph <b>– / 20</b> <span class="eval-arrow">→</span> with the graph <b>– / 20</b></span>
-      <span class="secondary">not measured yet</span>
+    <footer class="evaluation" aria-labelledby="eval-heading">
+      <h2 id="eval-heading">Same answers, flat cost</h2>
+      <p class="eval-description">Claude Sonnet 5.5 answered the same 20 questions three ways (3 runs each). Second model pending.</p>
+      <div class="eval-layout">
+        <figure class="eval-figure">
+          <figcaption class="eval-chart-caption">Average cost per run (20 questions)</figcaption>
+          <ul class="eval-legend">
+            <li><span class="eval-swatch eval-whole" aria-hidden="true"></span>Whole workbook in the prompt</li>
+            <li><span class="eval-swatch eval-tools" aria-hidden="true"></span>CellTrace tools</li>
+          </ul>
+          <svg class="eval-chart" viewBox="0 0 350 177" role="img" aria-labelledby="eval-chart-title eval-chart-desc">
+            <title id="eval-chart-title">Average cost by formula count</title>
+            <desc id="eval-chart-desc">As the number of formulas grows from 146 to 7,357, whole-workbook prompt cost rises from $0.058 to $1.720. CellTrace tools cost $0.044 to $0.051. Exact values are in the table.</desc>
+            <path class="eval-gridlines" d="M49 19H337 M49 48H337 M49 77H337 M49 106H337"/>
+            <path class="eval-axis" d="M49 19V135H337"/>
+            <g class="eval-ticks" text-anchor="end">
+              <text x="43" y="23">$2.00</text>
+              <text x="43" y="52">$1.50</text>
+              <text x="43" y="81">$1.00</text>
+              <text x="43" y="110">$0.50</text>
+              <text x="43" y="139">$0</text>
+            </g>
+            <g transform="translate(49 135) scale(.036 -58)">
+              <g transform="translate(146 0)">
+                <rect class="eval-whole" x="-145" y="0" width="128" height=".058"/>
+                <rect class="eval-tools" x="17" y="0" width="128" height=".044"/>
+              </g>
+              <g transform="translate(1448 0)">
+                <rect class="eval-whole" x="-145" y="0" width="128" height=".378"/>
+                <rect class="eval-tools" x="17" y="0" width="128" height=".048"/>
+              </g>
+              <g transform="translate(7357 0)">
+                <rect class="eval-whole" x="-145" y="0" width="128" height="1.720"/>
+                <rect class="eval-tools" x="17" y="0" width="128" height=".051"/>
+              </g>
+            </g>
+            <path class="eval-axis" d="M54.256 135v4 M101.128 135v4 M313.852 135v4"/>
+            <g class="eval-ticks" text-anchor="middle">
+              <text x="54.256" y="153">146</text>
+              <text x="101.128" y="153">1,448</text>
+              <text x="313.852" y="153">7,357</text>
+              <text class="eval-axis-label" x="193" y="172">Formulas</text>
+            </g>
+          </svg>
+        </figure>
+        <table class="eval-table">
+          <caption class="sr-only">Correct answers and average costs per run</caption>
+          <thead>
+            <tr>
+              <th scope="col">Workbook</th>
+              <th scope="col">Formulas</th>
+              <th scope="col">Values only<span>correct</span></th>
+              <th scope="col">Whole workbook in the prompt<span>correct / cost</span></th>
+              <th scope="col">CellTrace tools<span>correct / cost</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">small</th>
+              <td>146</td>
+              <td>14.7/20</td>
+              <td><span>20/20 /</span> <span>$0.058</span></td>
+              <td><span>20/20 /</span> <span>$0.044</span></td>
+            </tr>
+            <tr>
+              <th scope="row">medium</th>
+              <td>1,448</td>
+              <td>14.3/20</td>
+              <td><span>19.7/20 /</span> <span>$0.378</span></td>
+              <td><span>20/20 /</span> <span>$0.048</span></td>
+            </tr>
+            <tr>
+              <th scope="row">large</th>
+              <td>7,357</td>
+              <td>13.3/20</td>
+              <td><span>19.7/20 /</span> <span>$1.720</span></td>
+              <td><span>20/20 /</span> <span>$0.051</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="secondary eval-source">measured 2026-11-24 · one model · see eval/</p>
     </footer>
   </main>
 
-  <dialog id="mcp-dialog" aria-labelledby="mcp-title">
+  <dialog id="mcp-dialog" aria-labelledby="mcp-title" aria-describedby="mcp-dialog-note">
     <header class="dialog-heading">
       <h2 id="mcp-title">Connect your AI agent</h2>
       <form method="dialog"><button class="outline-button" aria-label="Close MCP settings">Close</button></form>
     </header>
+    <p id="mcp-dialog-note" class="secondary">Shows setup instructions only. Nothing is sent.</p>
     <p>Example MCP client config for the local CellTrace stdio server. Replace the paths with your local Python, server script, and Relate database.</p>
     <pre><code>{
   "mcpServers": {
@@ -126,7 +208,7 @@
       <dt><code>audit</code></dt><dd>Find unusual formulas and unused inputs.</dd>
       <dt><code>find_cell</code></dt><dd>Find cells by heading.</dd>
     </dl>
-    <p class="secondary">The stdio server reads a local .rl file on your machine. This page opens configuration examples only.</p>
+    <p class="secondary">The stdio server reads a local .rl file on your machine.</p>
   </dialog>
 
   <p id="announcement" class="sr-only" role="status"></p>

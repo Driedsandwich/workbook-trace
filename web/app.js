@@ -1,5 +1,5 @@
 import { answerQuestion, changeFxRate, countFxReach, EXAMPLES, getFxCell, initEngine, loadGraph, sampleName } from './engine.js';
-import { edgeKey, makeGraph } from './graph.js';
+import { cellHeading, edgeKey, makeGraph } from './graph.js';
 
 const find = (id) => document.getElementById(id);
 const answerBody = find('answer');
@@ -18,8 +18,8 @@ const useSample = find('use-sample');
 const dialog = find('mcp-dialog');
 
 const modes = {
-  upstream: { title: 'Upstream trace', countLabel: 'upstream cell' },
-  impact: { title: 'Downstream impact', countLabel: 'downstream cell' },
+  upstream: { title: 'Upstream trace', countLabel: 'upstream cell', hint: 'cells this number depends on' },
+  impact: { title: 'Downstream impact', countLabel: 'downstream cell', hint: 'cells that change when this input changes' },
   audit: { title: 'Workbook audit', countLabel: 'audit finding' },
   lookup: { title: 'Cell lookup', countLabel: 'matching cell' },
 };
@@ -87,7 +87,7 @@ function findingEvidence(finding) {
   switch (finding.rule) {
     case 'a': return `${finding.formula} · neighbors ${finding.left} and ${finding.right}`;
     case 'b': return `${finding.formula} · literal ${finding.literals.join(', ')}`;
-    case 'c': return `${finding.label} · value ${localValue(finding.value)}`;
+    case 'c': return `Value ${localValue(finding.value)}`;
     case 'd': return `Value ${localValue(finding.value)} · expected reference suggested by neighbors: ${finding.source}`;
   }
 }
@@ -104,7 +104,10 @@ function defaultSelection(result) {
 
 function showAnswerError(message) {
   answer = null;
-  find('answer-type').textContent = '';
+  const answerType = find('answer-type');
+  answerType.textContent = '';
+  answerType.classList.remove('term-hint');
+  answerType.removeAttribute('title');
   answerBody.replaceChildren(el('p', '', message));
   answerBody.setAttribute('aria-busy', 'false');
   announcement.textContent = message;
@@ -121,7 +124,11 @@ function renderAnswer(result) {
   pathList = null;
   cellData = null;
   const mode = modes[result.kind];
-  find('answer-type').textContent = mode.title;
+  const answerType = find('answer-type');
+  answerType.textContent = mode.title;
+  answerType.classList.toggle('term-hint', Boolean(mode.hint));
+  if (mode.hint) answerType.title = mode.hint;
+  else answerType.removeAttribute('title');
   answerBody.replaceChildren();
   answerBody.setAttribute('aria-busy', 'false');
   showQueryLog(result.queries);
@@ -136,11 +143,16 @@ function renderAnswer(result) {
   const hero = el('div', 'hero-answer');
   const metrics = el('div', 'count-line');
   const countLabel = mode.countLabel + (result.count === 1 ? '' : 's');
-  metrics.append(el('strong', 'result-count', result.count), el('span', 'count-label', countLabel));
+  const countCaption = el('span', 'count-label', countLabel);
+  if (mode.hint) {
+    countCaption.classList.add('term-hint');
+    countCaption.title = mode.hint;
+  }
+  metrics.append(el('strong', 'result-count', result.count), countCaption);
   hero.append(metrics);
   if (result.source) {
     const context = el('p', 'secondary answer-context');
-    const displayName = result.kind === 'upstream' ? 'Annual profit' : 'FX rate';
+    const displayName = cellHeading(cellsById.get(result.source.cell));
     const detail = result.source.formula ?? localValue(result.source.value);
     context.append(`${displayName} · `, el('code', '', result.source.cell), ' · ', el('code', '', detail));
     hero.append(context);
@@ -165,6 +177,7 @@ function renderAnswer(result) {
       button.dataset.cell = finding.cell;
       button.append(
         el('code', '', finding.cell),
+        el('span', 'secondary', cellHeading(cellsById.get(finding.cell))),
         el('strong', '', finding.reason),
         el('span', 'secondary', findingEvidence(finding)),
       );
@@ -182,7 +195,7 @@ function renderAnswer(result) {
       const button = el('button', 'cell-button', row.cell);
       button.type = 'button';
       button.dataset.cell = row.cell;
-      if (row.label || cellsById.get(row.cell)?.label) button.title = row.label ?? cellsById.get(row.cell).label;
+      button.title = cellHeading(cellsById.get(row.cell));
       button.addEventListener('click', () => selectCell(row.cell));
       grid.append(button);
     }
@@ -227,11 +240,9 @@ function selectCell(id) {
     pathList.replaceChildren(...path.map((point) => {
       const step = cellsById.get(point);
       const item = el('li', 'path-step');
-      const name = point === answer.source?.cell && answer.kind === 'upstream' ? 'Annual profit'
-        : step.label ?? (step.is_blank ? 'Blank cell' : step.sheet);
-      const context = step.is_input && step.value != null ? ` · ${localValue(step.value)}`
-        : step.period != null && step.period !== 'Year' ? ` · ${step.period}` : '';
-      item.append(el('span', 'step-name', name + context), el('code', 'step-address', point));
+      const name = el('span', 'step-name', cellHeading(step));
+      if (step.is_input && step.value != null) name.append(el('span', 'secondary', ` · ${localValue(step.value)}`));
+      item.append(name, el('code', 'step-address', point));
       return item;
     }));
   }
@@ -240,10 +251,11 @@ function selectCell(id) {
     cellData.replaceChildren();
     if (cell) {
       const detail = cell.is_formula ? cell.formula ?? 'Unresolved formula' : localValue(cell.value);
-      const cacheMessage = cell.is_formula
-        ? cell.value == null ? 'No cached formula value' : `Cached value ${localValue(cell.value)}`
-        : cell.label ?? (cell.is_blank ? 'Blank referenced cell' : '');
-      cellData.append(el('code', '', detail), el('span', '', cacheMessage));
+      cellData.append(el('strong', 'cell-heading', cellHeading(cell)), el('code', '', detail));
+      if (cell.is_formula) {
+        const cacheMessage = cell.value == null ? 'No cached formula value' : `Cached value ${localValue(cell.value)}`;
+        cellData.append(el('span', '', cacheMessage));
+      }
       if (cell.trace_issues?.length) {
         cellData.append(el('span', '', `Unresolved references: ${cell.trace_issues.join('; ')}`));
       }

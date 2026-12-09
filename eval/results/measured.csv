@@ -1,0 +1,55 @@
+workbook,formulas,model,condition,run,correct,of,seconds,turns,cost_usd
+small,146,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,1,20,20,13.2,,0.0448584
+small,146,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,2,20,20,15.0,,0.044322
+small,146,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,3,20,20,12.8,,0.043994
+small,146,claude-sonnet-5-5 (Claude Code CLI),A_values_only,1,15,20,17.2,,0.0459589
+small,146,claude-sonnet-5-5 (Claude Code CLI),A_values_only,2,14,20,18.0,,0.0457489
+small,146,claude-sonnet-5-5 (Claude Code CLI),A_values_only,3,15,20,16.3,,0.0453349
+small,146,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,1,20,20,11.1,,0.058942900000000006
+small,146,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,2,20,20,9.6,,0.0574809
+small,146,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,3,20,20,9.5,,0.057262900000000005
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,1,20,20,15.2,,0.0466486
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,2,20,20,15.4,,0.0495016
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,3,20,20,15.2,,0.0483796
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),A_values_only,1,15,20,57.6,,0.1702249
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),A_values_only,2,15,20,90.4,,0.2075749
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),A_values_only,3,13,20,70.7,,0.18457890000000002
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,1,20,20,28.7,,0.37929290000000004
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,2,20,20,26.8,,0.3762309
+medium,1448,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,3,19,20,27.7,,0.3779729
+large,7357,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,1,20,20,21.6,,0.0522174
+large,7357,claude-sonnet-5-5 (Claude Code CLI),A_values_only,1,13,20,83.1,,0.5391009
+large,7357,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,1,19,20,32.4,,1.7174649
+large,7357,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,1,20,20,23.0,,0.050976400000000005
+large,7357,claude-sonnet-5-5 (Claude Code CLI),C_graph_tools_mcp,2,20,20,20.6,,0.0498474
+large,7357,claude-sonnet-5-5 (Claude Code CLI),A_values_only,1,12,20,41.0,,0.4806409
+large,7357,claude-sonnet-5-5 (Claude Code CLI),A_values_only,2,15,20,80.8,,0.5350089
+large,7357,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,1,20,20,37.0,,1.7206209
+large,7357,claude-sonnet-5-5 (Claude Code CLI),B_all_formulas_and_values,2,20,20,34.8,,1.7213589
+small,146,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,1,20,20,7.7,2,0.01301
+small,146,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,2,20,20,6.9,2,0.00902
+small,146,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,3,20,20,8.3,2,0.01296
+small,146,openai/gpt-6.2-sol via OpenRouter,A_values_only,1,19,20,24.6,1,0.03654
+small,146,openai/gpt-6.2-sol via OpenRouter,A_values_only,2,2,20,8.1,1,0.00514
+small,146,openai/gpt-6.2-sol via OpenRouter,A_values_only,3,19,20,18.7,1,0.02365
+small,146,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,1,20,20,3.9,1,0.02048
+small,146,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,2,20,20,4.4,1,0.00634
+small,146,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,3,20,20,13.7,1,0.00637
+medium,1448,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,1,20,20,7.6,2,0.01729
+medium,1448,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,2,20,20,7.3,2,0.01734
+medium,1448,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,3,20,20,11.8,2,0.01059
+medium,1448,openai/gpt-6.2-sol via OpenRouter,A_values_only,1,2,20,6.6,1,0.05741
+medium,1448,openai/gpt-6.2-sol via OpenRouter,A_values_only,2,19,20,28.4,1,0.03754
+medium,1448,openai/gpt-6.2-sol via OpenRouter,A_values_only,3,2,20,8.3,1,0.00865
+medium,1448,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,1,19,20,8.9,1,0.15946
+medium,1448,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,2,19,20,6.2,1,0.01505
+medium,1448,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,3,20,20,8.6,1,0.01548
+large,7357,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,1,20,20,15.1,2,0.01997
+large,7357,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,2,20,20,15.3,2,0.01075
+large,7357,openai/gpt-6.2-sol via OpenRouter,C_graph_tools_mcp,3,20,20,18.0,2,0.01837
+large,7357,openai/gpt-6.2-sol via OpenRouter,A_values_only,1,18,20,18.3,1,0.27158
+large,7357,openai/gpt-6.2-sol via OpenRouter,A_values_only,2,18,20,23.8,1,0.03775
+large,7357,openai/gpt-6.2-sol via OpenRouter,A_values_only,3,18,20,29.3,1,0.03894
+large,7357,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,1,20,20,11.0,1,1.511
+large,7357,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,2,20,20,10.7,1,0.07532
+large,7357,openai/gpt-6.2-sol via OpenRouter,B_all_formulas_and_values,3,20,20,10.5,1,0.0734

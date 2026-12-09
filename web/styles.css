@@ -41,6 +41,8 @@ code { overflow-wrap: anywhere; }
 
 .masthead { background: var(--paper); border-bottom: 1px solid var(--line); }
 .masthead-inner { display: flex; gap: 12px; justify-content: space-between; align-items: center; min-height: 64px; }
+.mcp-action { display: grid; justify-items: end; gap: 2px; padding-block: 6px; text-align: right; }
+.mcp-action .secondary { font-size: .7rem; line-height: 1.25; }
 .identity { display: flex; align-items: center; gap: 17px; min-width: 0; }
 .wordmark {
   display: flex;
@@ -131,6 +133,7 @@ code { overflow-wrap: anywhere; }
 .count-line { display: flex; align-items: baseline; gap: 6px 8px; flex-wrap: wrap; line-height: 1.1; }
 .result-count { font-size: clamp(2.7rem, 5vw, 4rem); font-weight: 760; letter-spacing: -.075em; font-variant-numeric: tabular-nums; }
 .count-label { font-size: 1.02rem; font-weight: 690; }
+.term-hint { text-decoration: underline dotted #888; text-underline-offset: .17em; cursor: help; }
 .secondary { color: var(--muted); font-size: .77rem; }
 .answer-context { margin-top: 5px; overflow-wrap: anywhere; }
 .path-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-block: 12px 5px; }
@@ -172,6 +175,7 @@ code { overflow-wrap: anywhere; }
   overflow-wrap: anywhere;
 }
 .cell-data code { font-size: .72rem; color: var(--ink); }
+.cell-heading { flex-basis: 100%; color: var(--ink); }
 .answer-list { margin-top: 9px; }
 .answer-list summary, .query-drawer summary { cursor: pointer; font-size: .76rem; font-weight: 640; }
 .cell-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 4px; }
@@ -224,6 +228,7 @@ code { overflow-wrap: anywhere; }
 .sheet-count { paint-order: stroke; stroke: #fff; stroke-width: 2px; font: 10px var(--mono); fill: #545454; }
 .axis-label { font: 8.5px var(--mono); fill: #686868; }
 .background-edges path { fill: none; stroke: #777; stroke-opacity: .21; stroke-width: .72; }
+.background-edges.has-selection path:not(.on-route) { stroke-opacity: .07; }
 .route-halo { fill: none; stroke: #fff; stroke-width: 7; }
 .route-line { fill: none; stroke: #111; stroke-width: 2.45; }
 .cell-dot { fill: #c4c4c4; pointer-events: none; }
@@ -264,18 +269,52 @@ code { overflow-wrap: anywhere; }
 #file-status:empty { display: none; }
 
 .evaluation {
-  display: flex;
-  gap: 4px 13px;
-  flex-wrap: wrap;
-  align-items: baseline;
-  margin-top: 13px;
-  padding: 11px 0 15px;
-  border-top: 1px solid var(--line);
-  font-size: .79rem;
+  margin-block: 14px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
 }
-.evaluation strong { font-weight: 680; }
-.evaluation b { font-family: var(--mono); }
-.eval-arrow { display: inline-block; margin-inline: 3px; }
+.evaluation h2 { font-size: 1.15rem; letter-spacing: -.022em; }
+.eval-description { margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.eval-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 12px;
+}
+.eval-figure { margin: 0; }
+.eval-chart-caption { font-size: .77rem; font-weight: 650; }
+.eval-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .72rem;
+}
+.eval-legend li { display: flex; align-items: center; gap: 5px; }
+.eval-swatch { width: 8px; height: 8px; flex: none; }
+.eval-whole { fill: #858585; background: #858585; }
+.eval-tools { fill: #171717; background: #171717; }
+.eval-chart { display: block; width: 100%; max-width: 350px; height: auto; margin: 2px auto 0; }
+.eval-gridlines { fill: none; stroke: #dedede; }
+.eval-axis { fill: none; stroke: #737373; }
+.eval-ticks { fill: #333; font: 11px var(--mono); }
+.eval-axis-label { font: 600 11px system-ui, sans-serif; }
+.eval-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .79rem; }
+.eval-table th, .eval-table td { padding: 7px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+.eval-table th:first-child { text-align: left; width: 16%; }
+.eval-table thead th:nth-child(2), .eval-table thead th:nth-child(3) { width: 16%; }
+.eval-table thead th:nth-child(4) { width: 29%; }
+.eval-table thead th { vertical-align: bottom; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.eval-table thead th span { display: block; margin-top: 2px; color: var(--muted); font-size: .69rem; font-weight: 400; }
+.eval-table tbody th { font-weight: 600; }
+.eval-table td { font-variant-numeric: tabular-nums; }
+.eval-table td span { display: inline-block; }
+.eval-source { margin-top: 9px; }
 
 dialog {
   color: var(--ink);
@@ -291,10 +330,14 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 dialog p, dialog pre { margin-top: 9px; }
 dialog p, .mcp-tools { font-size: .83rem; }
+dialog .secondary { font-size: .77rem; }
 .mcp-tools { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 11px 0 0; }
 .mcp-tools dd { margin: 0; }
 .mcp-tools code { font-size: .77rem; }
 
+@media (max-width: 950px) {
+  .eval-layout { grid-template-columns: minmax(0, 1fr); align-items: start; }
+}
 @media (max-width: 800px) {
   .rail { width: calc(100% - 32px); }
   .start-line { flex-wrap: wrap; }
@@ -310,6 +353,7 @@ dialog p, .mcp-tools { font-size: .83rem; }
   .wordmark { font-size: 19px; }
   .wordmark svg { width: 18px; height: 18px; }
   #mcp-button { padding: 5px 8px; font-size: .72rem; }
+  .mcp-action .secondary { max-width: 24ch; font-size: .67rem; }
   .ask-area { margin-top: 17px; margin-bottom: 15px; }
   .ask-form button { min-width: 63px; }
   .ask-form button span { display: none; }
@@ -320,5 +364,13 @@ dialog p, .mcp-tools { font-size: .83rem; }
   .tool-panel { padding-inline: 9px; }
   .fx-form input { font-size: 1rem; }
   .tool-panel h2 { min-height: 1.1em; }
-  .evaluation { padding-bottom: 15px; }
+  .evaluation { padding-inline: 10px; }
+  .eval-layout { gap: 10px; }
+  .eval-table { font-size: .72rem; }
+  .eval-table th, .eval-table td { padding: 6px 3px; }
+  .eval-table thead th:first-child { width: 20%; }
+  .eval-table thead th:nth-child(2) { width: 17%; }
+  .eval-table thead th:nth-child(3) { width: 14%; }
+  .eval-table thead th:nth-child(4) { width: 28%; }
+  .eval-table thead th span { font-size: .67rem; }
 }
