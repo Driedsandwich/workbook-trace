@@ -90,7 +90,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open the local demo at [port 8000](http://127.0.0.1:8000/). Choose **Where does Profit JPY · Annual come from?**, then click an address under **Explore all 151 cells** to see a different path. Try the FX rate and audit examples, inspect the executed Cypher, or drop in your own `.xlsx`. On another workbook, type a query such as `upstream Sheet1!D7` or `impact Sheet1!B2`. **Load large sample** opens a prebuilt 7,357-formula graph and reports the time to its first answer.
 
-[Hosted demo](https://driedsandwich.github.io/workbook-trace/) is the GitHub Pages location after publishing. In the repo's **Settings → Pages**, choose **GitHub Actions** as the source. The workflow publishes `web/` on pushes to `main` and can also run manually.
+The [hosted demo](https://driedsandwich.github.io/workbook-trace/) runs the same page in the browser with nothing to install. A GitHub Actions workflow publishes `web/` to GitHub Pages on pushes to `main`.
 
 ### Verify and record
 
