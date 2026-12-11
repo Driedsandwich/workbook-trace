@@ -1,4 +1,4 @@
-// Dependency and audit statements from the CellTrace spike (queries.py).
+// Dependency and audit queries for WorkbookTrace.
 
 export const UPSTREAM = `MATCH (start:Cell {id: $id}), (target:Cell)
 WHERE target <> start

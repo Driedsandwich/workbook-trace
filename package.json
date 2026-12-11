@@ -1,0 +1,11 @@
+{
+  "name": "workbooktrace",
+  "private": true,
+  "scripts": {
+    "record": "node scripts/record_demo.mjs",
+    "check:browser": "node scripts/record_demo.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

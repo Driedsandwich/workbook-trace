@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>CellTrace</title>
+  <title>WorkbookTrace</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./benchmark.js"></script>
 </head>
 <body>
   <header class="masthead">
@@ -18,7 +19,7 @@
             <path d="M6 6h12v12H6zM6 18 18 6" stroke="currentColor" stroke-width="1.5"/>
             <path d="M4 4h4v4H4zm12 0h4v4h-4zM4 16h4v4H4zm12 0h4v4h-4z" fill="currentColor"/>
           </svg>
-          CellTrace
+          WorkbookTrace
         </span>
         <span id="file-name" class="file-name">sample_plan.xlsx</span>
       </div>
@@ -31,7 +32,7 @@
 
   <main class="rail">
     <div class="start-line">
-      <span>Choose an example below or enter a cell address or heading.</span>
+      <span>Choose an example or enter a cell address, heading, or a query such as <code>upstream Summary!N4</code> or <code>impact Assumptions!B2</code>.</span>
     </div>
 
     <section class="ask-area" aria-labelledby="ask-heading">
@@ -75,14 +76,14 @@
 
         <div class="side-tools">
           <section class="panel tool-panel">
-            <h2>FX rate <span id="fx-address" class="panel-meta"></span></h2>
+            <h2><span id="fx-label">FX rate</span> <span id="fx-address" class="panel-meta"></span></h2>
             <form id="fx-form" class="fx-form">
               <label class="sr-only" for="fx-value">FX rate value</label>
               <input type="number" step="any" id="fx-value" required disabled>
               <button class="outline-button" type="submit" id="fx-apply" disabled>Apply</button>
             </form>
             <p id="fx-reach" aria-live="polite">Loading dependency reach…</p>
-            <p class="secondary">dependency reach, not recalculated values</p>
+            <p class="secondary">Shows dependency reach. Formula values stay as saved.</p>
           </section>
           <section aria-labelledby="drop-heading" class="panel tool-panel drop-panel" id="drop-box">
             <h2 id="drop-heading">Open a workbook</h2>
@@ -90,7 +91,8 @@
             <p id="drop-note" class="secondary">Read inside this browser tab. Nothing is uploaded.</p>
             <div class="workbook-actions">
               <label for="workbook-file" class="outline-button file-picker">Choose .xlsx</label>
-              <button class="outline-button" type="button" id="use-sample" hidden>Use sample</button>
+              <button class="outline-button" type="button" id="use-sample" hidden>Load sample</button>
+              <button class="outline-button" type="button" id="use-large" disabled>Load large sample</button>
             </div>
             <input class="sr-only" id="workbook-file" type="file" accept=".xlsx" disabled aria-describedby="drop-copy drop-note">
             <p id="file-status" class="secondary" aria-live="polite"></p>
@@ -100,87 +102,38 @@
     </div>
 
     <footer class="evaluation" aria-labelledby="eval-heading">
-      <h2 id="eval-heading">Same answers, flat cost</h2>
-      <p class="eval-description">Claude Sonnet 5.5 answered the same 20 questions three ways (3 runs each). Second model pending.</p>
+      <h2 id="eval-heading">Similar answers, flat tool cost</h2>
+      <p class="eval-description">Claude Sonnet and GPT-6.2 Sol answered the same 20 questions per synthetic workbook. Each condition ran three times per model and workbook.</p>
+      <p id="eval-totals" class="eval-description"></p>
       <div class="eval-layout">
         <figure class="eval-figure">
-          <figcaption class="eval-chart-caption">Average cost per run (20 questions)</figcaption>
+          <figcaption class="eval-chart-caption">First-run cost in USD (log scale)</figcaption>
           <ul class="eval-legend">
-            <li><span class="eval-swatch eval-whole" aria-hidden="true"></span>Whole workbook in the prompt</li>
-            <li><span class="eval-swatch eval-tools" aria-hidden="true"></span>CellTrace tools</li>
+            <li><span class="eval-swatch eval-whole" aria-hidden="true"></span>All formulas and values</li>
+            <li><span class="eval-swatch eval-tools" aria-hidden="true"></span>WorkbookTrace tools</li>
+            <li>S = Sonnet · G = GPT</li>
           </ul>
-          <svg class="eval-chart" viewBox="0 0 350 177" role="img" aria-labelledby="eval-chart-title eval-chart-desc">
-            <title id="eval-chart-title">Average cost by formula count</title>
-            <desc id="eval-chart-desc">As the number of formulas grows from 146 to 7,357, whole-workbook prompt cost rises from $0.058 to $1.720. CellTrace tools cost $0.044 to $0.051. Exact values are in the table.</desc>
-            <path class="eval-gridlines" d="M49 19H337 M49 48H337 M49 77H337 M49 106H337"/>
-            <path class="eval-axis" d="M49 19V135H337"/>
-            <g class="eval-ticks" text-anchor="end">
-              <text x="43" y="23">$2.00</text>
-              <text x="43" y="52">$1.50</text>
-              <text x="43" y="81">$1.00</text>
-              <text x="43" y="110">$0.50</text>
-              <text x="43" y="139">$0</text>
-            </g>
-            <g transform="translate(49 135) scale(.036 -58)">
-              <g transform="translate(146 0)">
-                <rect class="eval-whole" x="-145" y="0" width="128" height=".058"/>
-                <rect class="eval-tools" x="17" y="0" width="128" height=".044"/>
-              </g>
-              <g transform="translate(1448 0)">
-                <rect class="eval-whole" x="-145" y="0" width="128" height=".378"/>
-                <rect class="eval-tools" x="17" y="0" width="128" height=".048"/>
-              </g>
-              <g transform="translate(7357 0)">
-                <rect class="eval-whole" x="-145" y="0" width="128" height="1.720"/>
-                <rect class="eval-tools" x="17" y="0" width="128" height=".051"/>
-              </g>
-            </g>
-            <path class="eval-axis" d="M54.256 135v4 M101.128 135v4 M313.852 135v4"/>
-            <g class="eval-ticks" text-anchor="middle">
-              <text x="54.256" y="153">146</text>
-              <text x="101.128" y="153">1,448</text>
-              <text x="313.852" y="153">7,357</text>
-              <text class="eval-axis-label" x="193" y="172">Formulas</text>
-            </g>
+          <svg id="eval-chart" class="eval-chart" viewBox="0 0 350 158" role="img" aria-labelledby="eval-chart-title">
+            <title id="eval-chart-title">First-run costs on a logarithmic scale, with Sonnet (S) and GPT (G) paired at each workbook size</title>
           </svg>
         </figure>
         <table class="eval-table">
-          <caption class="sr-only">Correct answers and average costs per run</caption>
+          <caption class="sr-only">First-run costs for both models by formula count</caption>
           <thead>
             <tr>
-              <th scope="col">Workbook</th>
-              <th scope="col">Formulas</th>
-              <th scope="col">Values only<span>correct</span></th>
-              <th scope="col">Whole workbook in the prompt<span>correct / cost</span></th>
-              <th scope="col">CellTrace tools<span>correct / cost</span></th>
+              <th scope="col" rowspan="2">Formulas</th>
+              <th scope="colgroup" colspan="2">Claude Sonnet</th>
+              <th scope="colgroup" colspan="2">GPT-6.2 Sol</th>
+            </tr>
+            <tr>
+              <th scope="col">Pasted</th><th scope="col">Tools</th>
+              <th scope="col">Pasted</th><th scope="col">Tools</th>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <th scope="row">small</th>
-              <td>146</td>
-              <td>14.7/20</td>
-              <td><span>20/20 /</span> <span>$0.058</span></td>
-              <td><span>20/20 /</span> <span>$0.044</span></td>
-            </tr>
-            <tr>
-              <th scope="row">medium</th>
-              <td>1,448</td>
-              <td>14.3/20</td>
-              <td><span>19.7/20 /</span> <span>$0.378</span></td>
-              <td><span>20/20 /</span> <span>$0.048</span></td>
-            </tr>
-            <tr>
-              <th scope="row">large</th>
-              <td>7,357</td>
-              <td>13.3/20</td>
-              <td><span>19.7/20 /</span> <span>$1.720</span></td>
-              <td><span>20/20 /</span> <span>$0.051</span></td>
-            </tr>
-          </tbody>
+          <tbody id="eval-costs"></tbody>
         </table>
       </div>
-      <p class="secondary eval-source">measured 2026-11-24 · one model · see eval/</p>
+      <p class="secondary eval-source">Measured 2026-11-24. On cached GPT repeats of the largest pasted workbook, cost fell to about $0.075. The tools still cost about a quarter as much.</p>
     </footer>
   </main>
 
@@ -190,25 +143,27 @@
       <form method="dialog"><button class="outline-button" aria-label="Close MCP settings">Close</button></form>
     </header>
     <p id="mcp-dialog-note" class="secondary">Shows setup instructions only. Nothing is sent.</p>
-    <p>Example MCP client config for the local CellTrace stdio server. Replace the paths with your local Python, server script, and Relate database.</p>
+    <p>Install the project locally, then replace <code>REPO</code> with the absolute path to the checkout in your MCP client config.</p>
     <pre><code>{
   "mcpServers": {
-    "celltrace": {
-      "command": "/path/to/venv/bin/python",
+    "workbooktrace": {
+      "command": "REPO/.venv/bin/python",
       "args": [
-        "/path/to/mcp_server.py",
-        "--db", "/path/to/plan.rl"
+        "-m", "workbooktrace.mcp_server",
+        "--db", "REPO/data/sample_plan.rl"
       ]
     }
   }
 }</code></pre>
     <dl class="mcp-tools">
-      <dt><code>trace_upstream</code></dt><dd>List the cells a formula depends on.</dd>
-      <dt><code>impact</code></dt><dd>List the cells that depend on an input.</dd>
+      <dt><code>workbook_summary</code></dt><dd>Count cells and formulas by sheet.</dd>
+      <dt><code>trace_upstream</code> / <code>impact</code></dt><dd>Page through cells by direction and sheet.</dd>
+      <dt><code>shortest_path</code> / <code>reaches</code></dt><dd>Check how two cells are connected.</dd>
+      <dt><code>precedents</code> / <code>dependents</code></dt><dd>List direct references.</dd>
       <dt><code>audit</code></dt><dd>Find unusual formulas and unused inputs.</dd>
-      <dt><code>find_cell</code></dt><dd>Find cells by heading.</dd>
+      <dt><code>find_cell</code> / <code>get_cell</code></dt><dd>Find and inspect cells.</dd>
     </dl>
-    <p class="secondary">The stdio server reads a local .rl file on your machine.</p>
+    <p class="secondary">The read-only stdio server opens the local .rl store.</p>
   </dialog>
 
   <p id="announcement" class="sr-only" role="status"></p>

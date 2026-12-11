@@ -1,14 +1,11 @@
 """Load and reopen a single-file Relate graph, then optionally export it."""
 
-import argparse
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import relate
-
-from parse_workbook import ROOT, parse, write_json
 
 CREATE_SHEETS = "UNWIND $rows AS r CREATE (:Sheet {name: r.name})"
 CREATE_CELLS = """
@@ -110,11 +107,17 @@ def check_counts(actual, rows):
 
 def build(parsed, path, *, replace=False, export_path=None):
     path = Path(path)
+    if export_path is not None:
+        export_path = Path(export_path)
+        if export_path.resolve() == path.resolve():
+            raise ValueError("Graph export and Relate store must have different paths")
+        export_path.parent.mkdir(parents=True, exist_ok=True)
     if path.suffix != ".rl":
         raise ValueError("database filename must end in .rl")
     if path.exists() and not replace:
         raise FileExistsError(f"{path} already exists (use --replace to rebuild it)")
     rows = graph_rows(parsed)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".relate-build-", dir=path.parent) as stage:
         staging = Path(stage) / path.name
         with relate.connect(str(staging)) as db:
@@ -126,31 +129,18 @@ def build(parsed, path, *, replace=False, export_path=None):
             after = counts(db)
             if after != before:
                 raise RuntimeError(f"Counts changed after reopening: {before} -> {after}")
+            if export_path is not None:
+                payload = {"graph": export_graph(db), "load_cypher": LOAD, "counts_cypher": COUNTS}
+                export_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+        database_bytes = staging.stat().st_size
         if replace:
             os.replace(staging, path)
         else:
             os.link(staging, path)
-    with relate.connect(str(path), read_only=True) as db:
-        published = counts(db)
-        if published != before:
-            raise RuntimeError(f"Counts changed at final path: {before} -> {published}")
-        if export_path is not None:
-            write_json(export_path, {"graph": export_graph(db), "load_cypher": LOAD, "counts_cypher": COUNTS})
-    return {"before_close": before, "after_reopen": published, "same_counts": before == published,
-            "database_bytes": path.stat().st_size, "coverage": parsed["coverage"]}
 
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workbook", type=Path, nargs="?", default=ROOT / "sample_plan.xlsx")
-    parser.add_argument("--db", type=Path, default=ROOT / "plan.rl")
-    parser.add_argument("--replace", action="store_true")
-    parser.add_argument("--export", type=Path)
-    parser.add_argument("--report", type=Path)
-    parser.add_argument("--input-sheet", action="append", help="Sheet with labelled scalar inputs. Repeat as needed.")
-    args = parser.parse_args()
-    report = build(parse(args.workbook, args.input_sheet or ("Assumptions",)), args.db,
-                   replace=args.replace, export_path=args.export)
-    if args.report:
-        write_json(args.report, report)
-    print(json.dumps(report, ensure_ascii=False))
+    if export_path is not None:
+        with TemporaryDirectory(prefix=".relate-export-", dir=export_path.parent) as stage:
+            staged_export = Path(stage) / export_path.name
+            staged_export.write_text(export_text, encoding="utf-8")
+            os.replace(staged_export, export_path)
+    return {"graph": after, "database_bytes": database_bytes, "coverage": parsed["coverage"]}

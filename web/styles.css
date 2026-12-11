@@ -303,17 +303,13 @@ code { overflow-wrap: anywhere; }
 .eval-gridlines { fill: none; stroke: #dedede; }
 .eval-axis { fill: none; stroke: #737373; }
 .eval-ticks { fill: #333; font: 11px var(--mono); }
-.eval-axis-label { font: 600 11px system-ui, sans-serif; }
 .eval-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .79rem; }
 .eval-table th, .eval-table td { padding: 7px 6px; text-align: right; border-bottom: 1px solid var(--line); }
-.eval-table th:first-child { text-align: left; width: 16%; }
-.eval-table thead th:nth-child(2), .eval-table thead th:nth-child(3) { width: 16%; }
-.eval-table thead th:nth-child(4) { width: 29%; }
-.eval-table thead th { vertical-align: bottom; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
-.eval-table thead th span { display: block; margin-top: 2px; color: var(--muted); font-size: .69rem; font-weight: 400; }
+.eval-table th[scope="row"], .eval-table th[rowspan] { text-align: left; width: 20%; }
+.eval-table thead th[colspan] { text-align: center; }
+.eval-table thead th { vertical-align: bottom; line-height: 1.25; font-weight: 650; }
 .eval-table tbody th { font-weight: 600; }
 .eval-table td { font-variant-numeric: tabular-nums; }
-.eval-table td span { display: inline-block; }
 .eval-source { margin-top: 9px; }
 
 dialog {
@@ -335,7 +331,7 @@ dialog .secondary { font-size: .77rem; }
 .mcp-tools dd { margin: 0; }
 .mcp-tools code { font-size: .77rem; }
 
-@media (max-width: 950px) {
+@media (max-width: 760px) {
   .eval-layout { grid-template-columns: minmax(0, 1fr); align-items: start; }
 }
 @media (max-width: 800px) {
@@ -368,9 +364,4 @@ dialog .secondary { font-size: .77rem; }
   .eval-layout { gap: 10px; }
   .eval-table { font-size: .72rem; }
   .eval-table th, .eval-table td { padding: 6px 3px; }
-  .eval-table thead th:first-child { width: 20%; }
-  .eval-table thead th:nth-child(2) { width: 17%; }
-  .eval-table thead th:nth-child(3) { width: 14%; }
-  .eval-table thead th:nth-child(4) { width: 28%; }
-  .eval-table thead th span { font-size: .67rem; }
 }

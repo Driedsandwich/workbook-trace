@@ -4,3 +4,7 @@ node_modules/
 .deps/
 *.pyc
 .DS_Store
+*.egg-info/
+demo-recording/
+build/
+eval/samples/generated/

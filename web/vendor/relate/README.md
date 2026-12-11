@@ -28,6 +28,24 @@ standard Relate wire envelope as a JSON string. `paramsJson` is a JSON
 object string, or `null`/blank for none. Engine errors (parse, planning,
 execution) flow through `error` in the envelope; they do not throw.
 
+### Transactions
+
+`begin()` / `commit()` / `rollback()` expose the connection's explicit
+transaction. Statements between `begin()` and the end — including a
+whole `executeScript` — run inside it: they see their own uncommitted
+writes and stay non-durable until `commit()`, which returns the store's
+bookmark (`relate:<n>`) or `undefined` when the transaction committed
+nothing. `rollback()` discards the writes; dropping the handle
+(including `reset()`) discards an open transaction. `BEGIN` / `COMMIT` /
+`ROLLBACK` as Cypher are parse errors — the methods are the surface.
+
+```js
+db.begin();
+db.execute("MATCH (i:I) SET i.closed = true", null);
+// the transaction's own write is visible to the next read
+db.rollback();
+```
+
 ### TypeScript
 
 The generated `relate.d.ts` declares `Symbol.dispose` (wasm-bindgen's
@@ -50,12 +68,29 @@ import wasmUrl from "@relate/relate-wasm/relate_bg.wasm?url";
 await init(wasmUrl);
 ```
 
+### 64-bit integers: parseEnvelope
+
+`execute` returns the envelope as JSON text, and `JSON.parse` rounds any
+integer beyond ±(2^53 − 1). `parseEnvelope` from `envelope.js` parses the
+same text exactly: an integer is a `number` when exactly representable and a
+`bigint` otherwise (the JavaScript client's policy); floats stay `number`.
+
+```js
+import { parseEnvelope } from "@relate/relate-wasm/envelope.js";
+
+const row = parseEnvelope(db.execute("RETURN 9007199254740993 AS n", null)).rows[0];
+row.n === 9007199254740993n; // true; JSON.parse gives 9007199254740992
+```
+
 ### Traps: isWasmTrap
 
 A Rust panic on wasm32 traps the module, which JS observes as a
-`WebAssembly.RuntimeError`. The instance is unusable after that and must be
-replaced (a new worker, or a page reload). The shipped `trap.js` exports the
-classifier:
+`WebAssembly.RuntimeError`. Stack exhaustion traps it too, worded per engine
+(`Maximum call stack size exceeded` in Chromium/WebKit, `too much recursion`
+in Firefox), and the overflowed instance throws `recursive use of an object
+detected…` on the next call. The instance is unusable after any of these and
+must be replaced (a new worker, or a page reload). The shipped `trap.js`
+exports the classifier:
 
 ```js
 import { isWasmTrap } from "@relate/relate-wasm/trap.js";

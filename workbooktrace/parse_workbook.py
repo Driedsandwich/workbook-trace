@@ -1,6 +1,5 @@
 """Extract lexical Excel A1 dependencies, marking unresolved references."""
 
-import argparse
 from datetime import date, time, timedelta
 from itertools import product
 import json
@@ -12,15 +11,10 @@ from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import Token, TokenizerError
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
-ROOT = Path(__file__).resolve().parent
 MAX_RANGE_CELLS = 10_000
 A1 = re.compile(r"(\$?)([A-Za-z]{1,3})(\$?)([1-9][0-9]{0,6})")
 A1_RANGE = re.compile(rf"{A1.pattern}(?::{A1.pattern})?")
 EXTERNAL = re.compile(r"\[[^\]]+\][^!]*!")
-
-
-def write_json(path, payload):
-    Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def cell_id(sheet, ref):
@@ -229,14 +223,3 @@ def extract(book, cached, input_sheets):
             "cached_formula_values": sum(cell["value"] is not None for cell in formula_cells),
         },
     }
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workbook", type=Path, nargs="?", default=ROOT / "sample_plan.xlsx")
-    parser.add_argument("--output", type=Path, default=ROOT / "parsed_plan.json")
-    parser.add_argument("--input-sheet", action="append", help="Sheet with labelled scalar inputs. Repeat as needed.")
-    args = parser.parse_args()
-    parsed = parse(args.workbook, args.input_sheet or ("Assumptions",))
-    write_json(args.output, parsed)
-    print(json.dumps(parsed["coverage"], ensure_ascii=False))

@@ -44,3 +44,26 @@ try {
 } finally {
   db.free();
 }
+
+try {
+  const native = await (await import('./vendor/relate/relate.js')).RelateDb.open('data/sample_plan.rl');
+  native.free();
+  console.log('Quirk probe: WASM opens native .rl paths');
+} catch (error) {
+  assert.match(String(error), /OPFS open requires an opfs:\/\/name URI/);
+  console.log(`Quirk probe: WASM rejects native .rl paths (${error})`);
+}
+
+const largeBytes = await readFile(local('./large_export.json'), 'utf8');
+assert.ok(Buffer.byteLength(largeBytes) < 8_000_000);
+const large = JSON.parse(largeBytes);
+assert.equal(large.graph.cells.filter(({ is_formula }) => is_formula).length, 7357);
+const largeDb = loadGraph(large);
+try {
+  const result = answerQuestion(largeDb, 'upstream Summary!D5', 'Assumptions!B5');
+  assert.equal(result.source.cell, 'Summary!D5');
+  assert.ok(result.rows.find((row) => row.cell === 'Assumptions!B5').path.length > 1);
+  console.log(`Large graph: 7,357 formulas; ${result.count.toLocaleString('en-US')} upstream cells from Summary!D5`);
+} finally {
+  largeDb.free();
+}

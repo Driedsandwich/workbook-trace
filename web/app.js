@@ -15,11 +15,14 @@ const filePicker = find('workbook-file');
 const dropBox = find('drop-box');
 const fileStatus = find('file-status');
 const useSample = find('use-sample');
+const useLarge = find('use-large');
 const dialog = find('mcp-dialog');
+const number = new Intl.NumberFormat('en-US');
+const largeProfitQuestion = 'Where does Net operating profit (USD) · FY 2029 come from?';
 
 const modes = {
-  upstream: { title: 'Upstream trace', countLabel: 'upstream cell', hint: 'cells this number depends on' },
-  impact: { title: 'Downstream impact', countLabel: 'downstream cell', hint: 'cells that change when this input changes' },
+  upstream: { title: 'Upstream trace', countLabel: 'upstream cell', hint: 'cells this formula depends on' },
+  impact: { title: 'Downstream impact', countLabel: 'downstream cell', hint: 'cells that may change when this input changes' },
   audit: { title: 'Workbook audit', countLabel: 'audit finding' },
   lookup: { title: 'Cell lookup', countLabel: 'matching cell' },
 };
@@ -29,6 +32,7 @@ let graph;
 let cellsById;
 let paintGraph;
 let fx;
+let fxId;
 let answer;
 let selected;
 let pathList;
@@ -93,7 +97,7 @@ function findingEvidence(finding) {
 }
 
 function defaultSelection(result) {
-  const preferred = result.kind === 'upstream' ? fx?.cell : 'Summary!N4';
+  const preferred = result.kind === 'upstream' ? fx?.cell : fxId ? 'Summary!D5' : 'Summary!N4';
   if (result.source) {
     const candidate = result.rows.find((row) => row.cell === preferred);
     const longest = result.rows.reduce((best, row) => !best || row.hops > best.hops ? row : best, null);
@@ -148,7 +152,7 @@ function renderAnswer(result) {
     countCaption.classList.add('term-hint');
     countCaption.title = mode.hint;
   }
-  metrics.append(el('strong', 'result-count', result.count), countCaption);
+  metrics.append(el('strong', 'result-count', number.format(result.count)), countCaption);
   hero.append(metrics);
   if (result.source) {
     const context = el('p', 'secondary answer-context');
@@ -276,7 +280,7 @@ function ask(text) {
   question.value = text;
   currentQuestion = text;
   try {
-    const result = answerQuestion(db, text);
+    const result = answerCurrentQuestion();
     renderAnswer(result);
     for (const button of exampleGroup.children) {
       button.setAttribute('aria-pressed', String(button.dataset.kind === result.kind));
@@ -286,12 +290,18 @@ function ask(text) {
   }
 }
 
+function answerCurrentQuestion() {
+  const text = fxId && currentQuestion === largeProfitQuestion ? 'upstream Summary!D5' : currentQuestion;
+  return answerQuestion(db, text, fxId);
+}
+
 function refreshFxTool() {
-  fx = getFxCell(db);
+  fx = getFxCell(db, fxId);
   fxInput.disabled = fxApply.disabled = !fx || typeof fx.value !== 'number';
   fxInput.value = fxInput.disabled ? '' : fx.value;
   find('fx-address').textContent = fx?.cell ?? '';
-  fxReach.textContent = fx ? `${countFxReach(db, fx.cell)} cells change when FX rate changes`
+  find('fx-label').textContent = fxId ? 'FX rate EUR' : 'FX rate';
+  fxReach.textContent = fx ? `${countFxReach(db, fx.cell)} cells may change when FX rate changes`
     : 'No unique FX rate input found.';
 }
 
@@ -305,7 +315,7 @@ for (const { question: example, kind } of EXAMPLES) {
   button.dataset.kind = kind;
   button.disabled = true;
   button.setAttribute('aria-pressed', 'false');
-  button.addEventListener('click', () => ask(example));
+  button.addEventListener('click', () => ask(button.textContent));
   exampleGroup.append(button);
 }
 find('fx-form').addEventListener('submit', (event) => {
@@ -318,7 +328,7 @@ find('fx-form').addEventListener('submit', (event) => {
     refreshFxTool();
     if (answer) {
       const activeCell = selected;
-      renderAnswer(answerQuestion(db, currentQuestion));
+      renderAnswer(answerCurrentQuestion());
       if (activeCell === answer.source?.cell || answer.rows.some(({ cell }) => cell === activeCell)) selectCell(activeCell);
     }
   } catch (error) {
@@ -330,8 +340,7 @@ find('mcp-button').addEventListener('click', () => dialog.showModal());
 
 async function useFile(file) {
   if (!file || importing || !sampleTransfer) return;
-  importing = true;
-  filePicker.disabled = useSample.disabled = true;
+  setImporting(true);
   fileStatus.textContent = 'Reading workbook locally…';
   try {
     const [{ readXlsx }, { graphFromWorkbook }] = await Promise.all([
@@ -341,8 +350,12 @@ async function useFile(file) {
     const nextGraph = graphFromWorkbook(await readXlsx(file));
     const nextDb = loadGraph({ graph: nextGraph, load_cypher: sampleTransfer.load_cypher });
     installGraph(nextDb, nextGraph, file.name);
+    setExampleContext(null);
     refreshFxTool();
-    ask(currentQuestion ?? EXAMPLES[0].question);
+    const firstFormula = nextGraph.cells.find((cell) => cell.is_formula);
+    const firstCell = firstFormula ?? nextGraph.cells[0];
+    if (firstCell) ask(firstFormula ? `upstream ${firstCell.id}` : firstCell.id);
+    else showAnswerError('This workbook has no populated cells.');
     const formulas = nextGraph.cells.filter(({ is_formula }) => is_formula);
     const unresolved = formulas.filter(({ trace_issues }) => trace_issues.length).length;
     const coverage = unresolved
@@ -350,25 +363,59 @@ async function useFile(file) {
       : ` ${formulas.length} formulas parsed without unresolved references.`;
     fileStatus.textContent = 'Loaded locally.' + coverage;
     useSample.hidden = false;
+    useLarge.hidden = false;
   } catch (error) {
     fileStatus.textContent = error.message;
   } finally {
-    importing = false;
-    filePicker.disabled = useSample.disabled = false;
+    setImporting(false);
   }
 }
 
-function installSample() {
-  const sampleGraph = structuredClone(sampleTransfer.graph);
-  installGraph(loadGraph(sampleTransfer), sampleGraph, sampleName);
+function setImporting(active) {
+  importing = active;
+  filePicker.disabled = useSample.disabled = useLarge.disabled = active;
+}
+
+function setExampleContext(fxCell) {
+  fxId = fxCell;
+  exampleGroup.firstElementChild.textContent = fxId ? largeProfitQuestion : EXAMPLES[0].question;
+}
+
+function showSample(transfer, filename, initialQuestion, fxCell) {
+  installGraph(loadGraph(transfer), structuredClone(transfer.graph), filename);
+  setExampleContext(fxCell);
+  refreshFxTool();
+  ask(initialQuestion);
 }
 
 useSample.addEventListener('click', () => {
-  installSample();
-  refreshFxTool();
-  ask(currentQuestion ?? EXAMPLES[0].question);
   fileStatus.textContent = 'Sample workbook loaded.';
+  showSample(sampleTransfer, sampleName, EXAMPLES[0].question, null);
   useSample.hidden = true;
+  useLarge.hidden = false;
+});
+
+useLarge.addEventListener('click', async () => {
+  const started = performance.now();
+  setImporting(true);
+  fileStatus.textContent = 'Loading the large sample…';
+  try {
+    const response = await fetch(new URL('./large_export.json', import.meta.url));
+    if (!response.ok) throw new Error(`Could not load the large sample (HTTP ${response.status}).`);
+    const transfer = await response.json();
+    showSample(transfer, 'large_plan.xlsx', largeProfitQuestion, 'Assumptions!B5');
+    if (!answer?.source) throw new Error('The first trace did not complete.');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const seconds = ((performance.now() - started) / 1000).toFixed(2);
+    const formulas = transfer.graph.cells.filter((cell) => cell.is_formula).length;
+    fileStatus.textContent = `${number.format(formulas)} formulas. First answer in ${seconds} s, including graph load.`;
+    useSample.hidden = false;
+    useLarge.hidden = true;
+  } catch (error) {
+    fileStatus.textContent = error.message;
+  } finally {
+    setImporting(false);
+  }
 });
 
 filePicker.addEventListener('change', () => {
@@ -392,13 +439,11 @@ async function start() {
   const [response] = await Promise.all([fetch(transferUrl), initEngine()]);
   if (!response.ok) throw new Error(`Could not load the sample workbook graph (HTTP ${response.status}).`);
   sampleTransfer = await response.json();
-  installSample();
-  refreshFxTool();
-  ask(EXAMPLES[0].question);
+  showSample(sampleTransfer, sampleName, EXAMPLES[0].question, null);
   for (const button of exampleGroup.children) button.disabled = false;
-  askButton.disabled = filePicker.disabled = false;
+  askButton.disabled = filePicker.disabled = useLarge.disabled = false;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (answer) performance.mark('celltrace:first-answer-rendered');
+    if (answer) performance.mark('workbooktrace:first-answer-rendered');
   }));
 }
 

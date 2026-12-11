@@ -2,7 +2,7 @@ import initRelate, { RelateDb } from './vendor/relate/relate.js';
 import { UPSTREAM, IMPACT, GET_CELL, AUDIT } from './cypher.js';
 
 export const EXAMPLES = [
-  { kind: 'upstream', question: 'Where does Annual profit come from?' },
+  { kind: 'upstream', question: 'Where does Profit JPY · Annual come from?' },
   { kind: 'impact', question: 'What changes if FX rate moves?' },
   { kind: 'audit', question: 'Which formulas look unusual?' },
 ];
@@ -18,18 +18,16 @@ WHERE toLower(c.id) = $term OR toLower(c.ref) = $term OR toLower(c.label) CONTAI
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
 
-const ANNUAL_PROFIT = `
+const PROFIT = `
 MATCH (c:Cell)
-WHERE c.is_formula AND (
-  toLower(c.label) = 'annual profit' OR
-  (toLower(toString(c.period)) IN ['year', 'annual', 'total year'] AND toLower(c.label) IN ['profit', 'profit jpy'])
-)
+WHERE c.is_formula AND toLower(c.label) = 'profit jpy'
+  AND toLower(toString(c.period)) = 'annual'
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
 
 const FX_RATE = `
 MATCH (c:Cell)
-WHERE c.is_input AND toLower(c.label) = 'fx rate'
+WHERE c.is_input AND (toLower(c.label) = 'fx rate' OR c.id = $id)
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
 
@@ -71,16 +69,19 @@ export function loadGraph({ graph, load_cypher: statements }) {
   }
 }
 
-export function getFxCell(db) {
-  const rows = execute(db, FX_RATE);
+export function getFxCell(db, fxId = null) {
+  const rows = execute(db, FX_RATE, { id: fxId });
   return rows.length === 1 ? rows[0] : null;
 }
 
 const normalize = (question) => question.trim().toLowerCase().replace(/\?$/, '').trim().replace(/\s+/g, ' ');
 
-export function answerQuestion(db, question) {
+export function answerQuestion(db, question, fxId = null) {
   const term = question.trim().toLowerCase();
-  const kind = EXAMPLES.find((example) => normalize(example.question) === normalize(question))?.kind ?? 'lookup';
+  const directed = /^(upstream|impact)\s+(.+!.+)$/i.exec(question.trim());
+  const kind = directed?.[1].toLowerCase()
+    ?? EXAMPLES.find((example) => normalize(example.question) === normalize(question))?.kind
+    ?? 'lookup';
   const queries = [];
   const run = (title, text, params) => {
     queries.push({ title, text, params });
@@ -101,8 +102,10 @@ export function answerQuestion(db, question) {
   }
 
   const upstream = kind === 'upstream';
-  const focus = upstream ? 'Annual profit' : 'FX rate';
-  const candidates = run(`Locate ${focus}`, upstream ? ANNUAL_PROFIT : FX_RATE);
+  const focus = directed?.[2].trim() ?? (upstream ? 'Profit JPY · Annual' : 'FX rate');
+  const candidates = directed
+    ? run('Locate starting cell', `MATCH (c:Cell) WHERE toLower(c.id) = $term RETURN ${CELL_FIELDS}`, { term: focus.toLowerCase() })
+    : run(`Locate ${focus}`, upstream ? PROFIT : FX_RATE, upstream ? undefined : { id: fxId });
   if (candidates.length !== 1) {
     const message = candidates.length
       ? `Several cells match ${focus}. Look up their addresses to inspect them.`

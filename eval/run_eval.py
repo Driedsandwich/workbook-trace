@@ -1,14 +1,53 @@
-"""CellTrace agent evaluation: same 20 questions, same model, three conditions.
+"""Evaluate Claude Sonnet with three ways to supply workbook context."""
 
-A values   : the workbook as cell values only (what a values-only reader gives an agent)
-B formulas : every non-empty cell with its value and formula (the agent must trace by itself)
-C graph    : no workbook text; the agent gets the four read-only CellTrace MCP tools
-
-Usage: python3 run_eval.py --spike <spike files dir> --python <venv python> --out <dir> [--model sonnet] [--runs 1] [--conds A,B,C]
-Grading is deterministic (see grade()). Paths are accepted when they are a valid shortest path.
-"""
-import argparse, json, subprocess, sys, time, os, tempfile, collections
+import argparse
+import collections
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+from workbooktrace.build_graph import build
+from workbooktrace.mcp_server import TOOL_NAMES
+from workbooktrace.parse_workbook import parse
+
+SAMPLE = Path(__file__).resolve().parents[1] / "engine" / "sample_plan.xlsx"
+
+
+def add_workbook_arguments(parser):
+    parser.add_argument("--workbook", type=Path, default=SAMPLE)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--questions", type=Path, help="Typed questions and answers. Defaults to the small sample questions.")
+    parser.add_argument("--db", type=Path, help="Existing store for the workbook. Builds one in --out by default.")
+    parser.add_argument("--names-note", help="Override the defined-name note in the B prompt.")
+
+
+def workbook_inputs(args):
+    parsed = parse(args.workbook)
+    values = {sheet: {} for sheet in parsed["sheets"]}
+    formulas = []
+    for cell in parsed["cells"]:
+        if not cell["is_blank"]:
+            values[cell["sheet"]][cell["ref"]] = cell["value"]
+            formulas.append({"cell": cell["id"], "value": cell["value"], "formula": cell["formula"]})
+    note = args.names_note
+    if note is None:
+        names = [f"{name['name']} = {', '.join(name['targets'])}" for name in parsed["named_ranges"]]
+        note = "Named ranges: " + "; ".join(names) + "." if names else ""
+    return parsed, values, formulas, note
+
+
+def eval_store(args, parsed):
+    if args.db:
+        return args.db.resolve(strict=True)
+    path = args.out / "workbook.rl"
+    if "C" in args.conds.split(","):
+        build(parsed, path)
+    return path.resolve()
+
 
 INSTR = ("Cells are written as Sheet!A1. Answer with ONE JSON object whose keys are the question ids. "
          "Sets of cells: JSON arrays of cell addresses sorted alphabetically. Paths: arrays in order. "
@@ -34,7 +73,7 @@ QUESTIONS = [
  ("E17", "Does the workbook contain a circular reference? Answer true or false."),
  ("E18", "Which cell holds the assumption value labelled 'FX rate'? Answer one cell address."),
  ("E19", "Which cell holds the assumption value labelled 'Reserve rate'? Answer one cell address."),
- ("E20", "List all cells on the Assumptions sheet that are upstream of the annual profit cell Summary!N4."),
+ ("E20", "List all cells on the Assumptions sheet that are upstream of the Profit JPY annual total in Summary!N4."),
 ]
 
 COLS = "BCDEFGHIJKLM"
@@ -171,24 +210,14 @@ def run_claude(prompt, model, workdir, extra, timeout):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--spike", type=Path, required=True)
-    ap.add_argument("--python", required=True)
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--model", default="sonnet")
-    ap.add_argument("--runs", type=int, default=1)
-    ap.add_argument("--conds", default="A,B,C")
+    add_workbook_arguments(ap)
+    ap.add_argument("--model", default="claude-sonnet-5-5")
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--conds", default="C,A,B")
     ap.add_argument("--timeout", type=int, default=900)
-    ap.add_argument("--questions", type=Path, help="typed questions file (id, prompt, type, gold); default = the built-in 20")
-    ap.add_argument("--parsed", type=Path, help="parsed workbook json (default <spike>/parsed_plan.json)")
-    ap.add_argument("--values", type=Path, help="values-only json (default <spike>/evaluation_values_only.json)")
-    ap.add_argument("--formulas", type=Path, help="formulas dump json (cell, value, formula); default built from parsed")
-    ap.add_argument("--db", type=Path, help="Relate store for the MCP tools (default <spike>/plan.rl)")
-    ap.add_argument("--names-note", default="Named range FX_Rate = Assumptions!B2, Sales_Growth = Assumptions!B3.")
-    ap.add_argument("--mcp-v2", type=Path, help="path to tools/mcp_server_v2.py (agent-sized tools); default = spike mcp_server.py")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
-    parsed = json.loads((a.parsed or (a.spike / "parsed_plan.json")).read_text())
-    values = json.loads((a.values or (a.spike / "evaluation_values_only.json")).read_text())
+    parsed, values, formulas, names_note = workbook_inputs(a)
     up = adjacency(parsed)
     if a.questions:
         qs = json.loads(a.questions.read_text())
@@ -204,38 +233,27 @@ def main():
             assert valid_path(GOLD[qid], GOLD[qid], up, d), f"gold path invalid {qid}"
         qtext = "\n".join(f"{q}: {t}" for q, t in QUESTIONS)
         grader = lambda ans: grade(ans, up)
-    if a.formulas:
-        formulas = json.loads(a.formulas.read_text())
-    else:
-        formulas = [{"cell": c["id"], "value": c["value"], "formula": c["formula"]}
-                    for c in parsed["cells"] if not c.get("is_blank")]
-    if a.mcp_v2:
-        mcp = {"mcpServers": {"celltrace": {"command": a.python,
-                "args": ["-B", str(a.mcp_v2), "--db", str(a.db or (a.spike / "plan.rl")), "--queries-dir", str(a.spike)]}}}
-        tool_names = ("workbook_summary", "get_cell", "precedents", "dependents", "trace_upstream", "impact",
-                      "shortest_path", "reaches", "audit", "find_cell")
-    else:
-        mcp = {"mcpServers": {"celltrace": {"command": a.python,
-                "args": ["-B", str(a.spike / "mcp_server.py"), "--db", str(a.db or (a.spike / "plan.rl"))]}}}
-        tool_names = ("trace_upstream", "impact", "audit", "find_cell")
-    mcp_path = a.out / "mcp.json"
-    mcp_path.write_text(json.dumps(mcp))
-    tools = ",".join(f"mcp__celltrace__{t}" for t in tool_names)
+    mcp_path = (a.out / "mcp.json").resolve()
+    db_path = eval_store(a, parsed)
+    mcp = {"mcpServers": {"workbooktrace": {"command": sys.executable,
+           "args": ["-m", "workbooktrace.mcp_server", "--db", str(db_path)]}}}
+    mcp_path.write_text(json.dumps(mcp), encoding="utf-8")
+    tools = ",".join(f"mcp__workbooktrace__{name}" for name in TOOL_NAMES)
     prompts = {
         "A": f"Below is a spreadsheet workbook read as cell values only (formulas are not included).\n\n"
              f"WORKBOOK (sheet -> cell -> value):\n{json.dumps(values, ensure_ascii=False)}\n\n{INSTR}\n\nQUESTIONS:\n{qtext}",
         "B": f"Below is every non-empty cell of a spreadsheet workbook with its value and its formula (null when the cell is a typed value). "
-             f"{a.names_note}\n\n"
+             f"{names_note}\n\n"
              f"CELLS:\n{json.dumps(formulas, ensure_ascii=False)}\n\n{INSTR}\n\nQUESTIONS:\n{qtext}",
         "C": f"You have read-only tools that query a dependency graph of a spreadsheet workbook "
-             f"({', '.join(tool_names)}). The workbook text is not given; use the tools.\n\n{INSTR}\n\nQUESTIONS:\n{qtext}",
+             f"({', '.join(TOOL_NAMES)}). The workbook text is not given; use the tools.\n\n{INSTR}\n\nQUESTIONS:\n{qtext}",
     }
     summary = {"model": a.model, "runs": a.runs, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for cond in a.conds.split(","):
         for run in range(1, a.runs + 1):
-            wd = Path(tempfile.mkdtemp(prefix=f"celltrace_eval_{cond}_"))
             extra = ["--mcp-config", str(mcp_path), "--strict-mcp-config", "--allowedTools", tools] if cond == "C" else []
-            rc, secs, meta, err = run_claude(prompts[cond], a.model, wd, extra, a.timeout)
+            with TemporaryDirectory(prefix="workbooktrace-eval-") as wd:
+                rc, secs, meta, err = run_claude(prompts[cond], a.model, wd, extra, a.timeout)
             text = meta.get("result", "") if isinstance(meta, dict) else ""
             ans = extract_json(text)
             g = grader(ans)
@@ -251,7 +269,7 @@ def main():
                    "cost_usd": meta.get("total_cost_usd") if isinstance(meta, dict) else None,
                    "usage": meta.get("usage") if isinstance(meta, dict) else None,
                    "model_usage": list((meta.get("modelUsage") or {}).keys()) if isinstance(meta, dict) else None,
-                   "cwd": str(wd), "stderr_tail": err}
+                   "stderr_tail": err}
             (a.out / f"{cond}_run{run}_raw.json").write_text(json.dumps({"prompt_chars": len(prompts[cond]), "meta": meta, "answers": ans, "grade": g}, ensure_ascii=False, indent=1))
             summary["results"].append(row)
             print(f"{cond} run{run}: rc={rc} {row['correct']}/{row['of']} groups={groups} secs={secs} turns={row['num_turns']} cost={row['cost_usd']} models={row['model_usage']}", flush=True)

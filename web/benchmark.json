@@ -1,0 +1,63 @@
+{
+  "totals": {
+    "A": {
+      "correct": 244,
+      "questions": 360,
+      "perfect": 0,
+      "runs": 18
+    },
+    "B": {
+      "correct": 356,
+      "questions": 360,
+      "perfect": 14,
+      "runs": 18
+    },
+    "C": {
+      "correct": 360,
+      "questions": 360,
+      "perfect": 18,
+      "runs": 18
+    }
+  },
+  "costs": [
+    {
+      "formulas": 146,
+      "models": {
+        "Claude Sonnet": {
+          "B": 0.058942900000000006,
+          "C": 0.0448584
+        },
+        "GPT-6.2 Sol": {
+          "B": 0.02048,
+          "C": 0.01301
+        }
+      }
+    },
+    {
+      "formulas": 1448,
+      "models": {
+        "Claude Sonnet": {
+          "B": 0.37929290000000004,
+          "C": 0.0466486
+        },
+        "GPT-6.2 Sol": {
+          "B": 0.15946,
+          "C": 0.01729
+        }
+      }
+    },
+    {
+      "formulas": 7357,
+      "models": {
+        "Claude Sonnet": {
+          "B": 1.7174649,
+          "C": 0.0522174
+        },
+        "GPT-6.2 Sol": {
+          "B": 1.511,
+          "C": 0.01997
+        }
+      }
+    }
+  ]
+}

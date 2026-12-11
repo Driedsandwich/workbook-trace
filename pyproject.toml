@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workbooktrace"
+version = "1.0.0"
+description = "Trace spreadsheet dependencies with Relate"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dynamic = ["dependencies"]
+
+[project.scripts]
+wbtrace = "workbooktrace.__main__:main"
+
+[tool.setuptools]
+packages = ["workbooktrace"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = "engine/requirements.txt"}

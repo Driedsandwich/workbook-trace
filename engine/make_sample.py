@@ -20,6 +20,8 @@ ERRORS = [
 
 def generate(folder: Path) -> None:
     wb = Workbook()
+    wb.properties.creator = None
+    wb.properties.lastModifiedBy = None
     assumptions = wb.active
     assumptions.title = "Assumptions"
     for row in [
@@ -64,7 +66,7 @@ def generate(folder: Path) -> None:
         summary[f"{col}2"] = f"=Revenue!{col}6"
         summary[f"{col}3"] = f"=Costs!{col}5"
         summary[f"{col}4"] = f"={col}2-{col}3"
-    summary["N1"] = "Year"
+    summary["N1"] = "Annual"
     for row in (2, 3, 4):
         summary[f"N{row}"] = f"=SUM(B{row}:M{row})"
 
