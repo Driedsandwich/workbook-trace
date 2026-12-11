@@ -130,7 +130,7 @@ Pasting everything and using the tools produced similar answers. They differed b
 
 ## What broke and how I fixed it
 
-The first MCP prototype returned whole lists. The agent needed more round trips and spent more than it did with the pasted workbook. I changed the tools to return counts, per-sheet breakdowns, the first page of cells and a continuation marker. The paired results above show how the revised tools behave as the workbook grows.
+The first MCP prototype returned whole lists. On the small workbook (Claude Sonnet, the same 20 questions, measured 2026-11-24), the agent needed 15 round trips and $0.227, about four times the $0.058 it cost to paste the workbook. I changed the tools to return counts, per-sheet breakdowns, the first page of cells and a continuation marker; the same questions then cost $0.044. The paired results above show how the revised tools behave as the workbook grows.
 
 Relate 1.6.0 still omits null-valued keys from `properties()`. Graph queries return explicit cell fields when callers need nulls. Full-text searches join quoted terms with `AND` so all searched words must match. WASM cannot open a native `.rl` directly, so the demo loads a JSON export into an in-memory Relate graph. A second writer gets `storage locked`, so the builder uses a single writer and publishes the closed file. Variable-length upper bounds cannot be query parameters. The trace queries use an unbounded `shortestPath`. The MCP SDK alias issue was previously worked around with `validation_alias`. The pinned SDK now handles the wire aliases used by the tools, as checked in verification.
 
