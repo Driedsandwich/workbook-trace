@@ -10,9 +10,9 @@ A finance analyst reviewing a forecast needs to explain where the annual profit 
 
 ## How it uses Relate
 
-**Mode.** An embedded Relate Python store backs the CLI and local read-only MCP server. The browser runs Relate as WebAssembly and creates an in-memory graph. Both execute Cypher for dependency tracing and audit checks.
+**Mode.** Single file. An embedded Relate Python store in one `.rl` file (`data/sample_plan.rl`) backs the CLI and local read-only MCP server. The browser runs Relate as WebAssembly and creates an in-memory graph. Both execute Cypher for dependency tracing and audit checks.
 
-**Why this mode.** A formula can reference ranges on other sheets, and a single assumption can be referenced indirectly by hundreds of cells. Relate follows those relationships in either direction. Its shortest-path query yields the exact cell addresses in a reference chain, and the embedded store and WASM put that capability next to the workbook.
+**Why this mode.** A formula can reference ranges on other sheets, and a single assumption can be referenced indirectly by hundreds of cells. Relate follows those relationships in either direction. Its shortest-path query yields the exact cell addresses in a reference chain, and the embedded store and WASM put that capability next to the workbook. The single file is committed with the repo, so the CLI and MCP tools can query it right after install with no database server to run. WASM cannot open a native `.rl` file, so the browser builds the same kind of graph in memory and the workbook never leaves the tab.
 
 **Graph model.** A `Sheet` has a `name`. A `Cell` has an `id` such as `Summary!N4`, address, formula, saved value, row heading, period and trace issues. A `NamedRange` has a name, scope and definition. `REFERENCES` goes from a formula cell to each directly referenced cell, including the cells in a range. Named ranges retain their own relationships and contribute their resolved cells to `REFERENCES`.
 
