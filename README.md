@@ -28,6 +28,8 @@ flowchart LR
 
 Use macOS or Linux with Python 3.11 or newer. Run these commands from the repository root. The browser, CLI and MCP server all run without an API key.
 
+**Relate version: 1.6.0.** Python uses `relate-db==1.6.0` from PyPI (pinned in `engine/requirements.txt`). The browser uses `@relate/relate-wasm` 1.6.0, vendored in `web/vendor/relate/`. Node.js 22 or newer is needed only for `scripts/verify_all.py` and the recording script.
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
@@ -134,11 +136,20 @@ Relate 1.6.0 still omits null-valued keys from `properties()`. Graph queries ret
 
 ## AI use
 
-Claude Code and OpenAI Codex wrote and refactored most of the project under my direction. The optional evaluation calls Claude Sonnet through the Claude Code CLI and GPT-6.2 Sol through the OpenRouter API. The setup for each provider is in the [evaluation README](eval/README.md).
+This is a solo entry built with heavy AI assistance, under my direction:
+
+- **Ideas and naming.** Claude and OpenAI Codex each proposed project ideas and names from the contest rules. The candidates were compared against the judging criteria, and the selected idea was prototyped before it was chosen.
+- **Code.** Claude Code and OpenAI Codex wrote and refactored most of the code, tests and this README.
+- **Submission text and video.** ChatGPT drafted the first version of the submission text, which was then checked against the measured results. The demo video was recorded with Playwright, and its narration is synthetic speech from Kokoro-82M (Apache-2.0).
+- **Evaluation.** The optional evaluation calls Claude Sonnet through the Claude Code CLI and GPT-6.2 Sol through the OpenRouter API. Judges who rerun it use their own keys; the provider, model and where to enter each key are in the [evaluation README](eval/README.md). The browser, CLI and MCP server need no key.
+
+## Project timeline and prior work
+
+Work started on 24 November 2026, inside the Contest Period. The first commit is `7eb99f2` (2026-11-24). The project was first called CellTrace and was renamed WorkbookTrace on 9 December 2026. No earlier code of mine is reused; the open-source libraries are listed below.
 
 ## Third-party components and licences
 
-WorkbookTrace is Apache-2.0. Relate Python and the vendored `@relate/relate-wasm` build are Apache-2.0. openpyxl and the MCP Python SDK are MIT. Optional evaluation workbook generation uses XlsxWriter (BSD-2-Clause). Optional browser recording uses Playwright (Apache-2.0) and its Chromium browser. [Project license](LICENSE) · [Vendored Relate license](web/vendor/relate/LICENSE)
+WorkbookTrace is Apache-2.0. Relate Python and the vendored `@relate/relate-wasm` build are Apache-2.0. openpyxl and the MCP Python SDK are MIT. Optional evaluation workbook generation uses XlsxWriter (BSD-2-Clause). Optional browser recording uses Playwright (Apache-2.0) and its Chromium browser. The demo video narration was generated with Kokoro-82M (Apache-2.0) through kokoro-onnx (MIT); neither is needed to run the project. [Project license](LICENSE) · [Vendored Relate license](web/vendor/relate/LICENSE)
 
 ## Limitations
 
