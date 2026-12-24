@@ -1,10 +1,12 @@
 """Serve the ten read-only WorkbookTrace MCP tools over stdio."""
 
 import argparse
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 import relate
 
@@ -15,6 +17,31 @@ TOOL_NAMES = (
     "workbook_summary", "get_cell", "precedents", "dependents", "trace_upstream",
     "impact", "shortest_path", "reaches", "audit", "find_cell",
 )
+
+
+class StrictArguments(MCPServer):
+    """Reject misspelled argument names. The SDK would drop them and use the defaults."""
+
+    async def call_tool(self, name, arguments, *args, **kwargs):
+        for tool in await self.list_tools():
+            if tool.name == name:
+                allowed = list(tool.input_schema.get("properties", {}))
+                unknown = [key for key in arguments or {} if key not in allowed]
+                if unknown:
+                    raise ToolError(f"Unknown argument: {', '.join(unknown)}. "
+                                    f"{name} accepts: {', '.join(allowed) or '(no arguments)'}.")
+        return await super().call_tool(name, arguments, *args, **kwargs)
+
+
+def explain_errors(function):
+    """The SDK hides the text of an ordinary ValueError; ToolError reaches the caller."""
+    @wraps(function)
+    def call(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except ValueError as problem:
+            raise ToolError(f"{problem}. Cells are written Sheet!A1; use find_cell or workbook_summary to look them up.") from problem
+    return call
 
 
 class WorkbookTools:
@@ -75,10 +102,10 @@ class WorkbookTools:
 
 
 def make_server(db_path):
-    server = MCPServer("workbooktrace")
+    server = StrictArguments("workbooktrace")
     tools = WorkbookTools(db_path)
     for name in TOOL_NAMES:
-        server.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True))(getattr(tools, name))
+        server.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True))(explain_errors(getattr(tools, name)))
     return server
 
 
