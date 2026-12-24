@@ -57,6 +57,8 @@ python -m workbooktrace audit
 python -m workbooktrace find 'FX rate'
 ```
 
+`audit` also returns `not_checked`: formulas whose references could not all be read, for example a range of more than 10,000 cells. The findings and the cycle check say nothing about those formulas.
+
 Use `python -m workbooktrace --db my_workbook.rl summary` to query a different store. The `wbtrace` entry point accepts the same commands.
 
 ### MCP

@@ -102,8 +102,68 @@ def cycle(db):
     return {"has_cycle": bool(rows), "path": rows[0]["path"] if rows else None}
 
 
+AUDIT_FORMULAS = """
+MATCH (c:Cell) WHERE c.is_formula AND size(c.trace_issues) = 0
+RETURN c.id AS cell, c.sheet AS sheet, c.row AS row, c.col AS col, c.formula AS formula,
+       c.formula_shape AS shape, size(c.literals) AS literals
+""".strip()
+AUDIT_DIRECT = """
+MATCH (c:Cell)-[:REFERENCES]->(input:Cell) WHERE c.direct_ref AND input.is_input
+RETURN c.id AS cell, c.sheet AS sheet, c.row AS row, c.col AS col, c.formula_shape AS shape,
+       input.id AS source, input.label AS label, input.value AS value
+""".strip()
+AUDIT_TYPED = """
+MATCH (c:Cell) WHERE NOT c.is_formula AND c.label IS NOT NULL AND c.value IS NOT NULL
+RETURN c.id AS cell, c.sheet AS sheet, c.row AS row, c.col AS col, c.label AS label, c.value AS value
+""".strip()
+NOT_CHECKED = """
+MATCH (c:Cell) WHERE c.is_formula AND size(c.trace_issues) > 0
+RETURN c.id AS cell, c.trace_issues AS reasons ORDER BY cell
+""".strip()
+
+
+def by_place(rows):
+    return {(row["sheet"], row["row"], row["col"]): row for row in rows}
+
+
+def sides(cells, row):
+    """The cells directly left and right, when both share one known formula shape."""
+    left = cells.get((row["sheet"], row["row"], row["col"] - 1))
+    right = cells.get((row["sheet"], row["row"], row["col"] + 1))
+    if left and right and left["shape"] is not None and left["shape"] == right["shape"]:
+        return left, right
+    return None
+
+
+def audit_breaks(db):
+    """AUDIT["a"], with neighbours looked up by position instead of joining every cell with every cell."""
+    cells = by_place(run(db, AUDIT_FORMULAS))
+    found = []
+    for row in cells.values():
+        pair = sides(cells, row)
+        if pair and row["literals"] == 0 and row["shape"] is not None and row["shape"] != pair[0]["shape"]:
+            found.append({"cell": row["cell"], "formula": row["formula"], "left": pair[0]["cell"], "right": pair[1]["cell"]})
+    return sorted(found, key=lambda item: item["cell"])
+
+
+def audit_copies(db):
+    """AUDIT["d"], in the same way."""
+    direct_cells = by_place(run(db, AUDIT_DIRECT))
+    found = []
+    for row in run(db, AUDIT_TYPED) if direct_cells else ():
+        pair = sides(direct_cells, row)
+        if not pair or pair[0]["source"] != pair[1]["source"]:
+            continue
+        source = pair[0]
+        if (row["label"] == source["label"] and row["value"] == source["value"]
+                and isinstance(row["value"], bool) == isinstance(source["value"], bool)):
+            found.append({"cell": row["cell"], "source": source["source"], "value": row["value"],
+                          "left": pair[0]["cell"], "right": pair[1]["cell"]})
+    return sorted(found, key=lambda item: item["cell"])
+
+
 def audit(db):
-    return {kind: run(db, cypher) for kind, cypher in AUDIT.items()}
+    return {"a": audit_breaks(db), "b": run(db, AUDIT["b"]), "c": run(db, AUDIT["c"]), "d": audit_copies(db)}
 
 
 def search_terms(text):
@@ -183,4 +243,5 @@ def reaches(db, input_cell, target_cell):
 
 
 def audit_report(db):
-    return {"findings": audit(db), "cycle": cycle(db)}
+    # Formulas whose references were not all read: the findings and the cycle check say nothing about them.
+    return {"findings": audit(db), "cycle": cycle(db), "not_checked": run(db, NOT_CHECKED)}
