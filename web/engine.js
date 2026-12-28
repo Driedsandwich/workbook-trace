@@ -13,7 +13,9 @@ const LOOKUP = `
 MATCH (c:Cell)
 WHERE toLower(c.id) = $term OR toLower(c.ref) = $term OR toLower(c.label) CONTAINS $term
    OR toLower(toString(c.period)) CONTAINS $term
-   OR (c.row = 1 AND NOT c.is_formula AND toLower(toString(c.value)) CONTAINS $term)
+   OR toLower(c.display_period) CONTAINS $term
+   OR (c.row = 1 AND NOT c.is_formula AND
+       (toLower(toString(c.value)) CONTAINS $term OR toLower(c.display_value) CONTAINS $term))
    OR EXISTS { MATCH (n:NamedRange)-[:RESOLVES_TO]->(c) WHERE toLower(n.name) = $term }
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
@@ -30,6 +32,10 @@ MATCH (c:Cell)
 WHERE c.is_input AND (toLower(c.label) = 'fx rate' OR c.id = $id)
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
+
+const CELL_DISPLAY = `
+UNWIND $rows AS r MATCH (c:Cell {id: r.id})
+SET c.display_value = r.display_value, c.display_period = r.display_period`.trim();
 
 const AUDIT_TITLES = {
   a: 'Formula differs from both neighbors',
@@ -62,6 +68,8 @@ export function loadGraph({ graph, load_cypher: statements }) {
         execute(db, statement, { rows: rows.slice(offset, offset + 1000) });
       }
     }
+    const formatted = graph.cells?.filter((cell) => cell.display_value != null || cell.display_period != null);
+    if (formatted?.length) execute(db, CELL_DISPLAY, { rows: formatted });
     return db;
   } catch (error) {
     db.free();
@@ -120,7 +128,7 @@ export function answerQuestion(db, question, fxId = null) {
 }
 
 export function changeFxRate(db, cell, value) {
-  execute(db, 'MATCH (c:Cell {id: $id}) SET c.value = $value', { id: cell, value });
+  execute(db, 'MATCH (c:Cell {id: $id}) SET c.value = $value, c.display_value = null', { id: cell, value });
 }
 
 export function countFxReach(db, cell) {

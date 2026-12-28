@@ -15,10 +15,11 @@ export const edgeKey = ({ from, to }) => JSON.stringify([from, to]);
 
 export function cellHeading(cell) {
   if (cell.is_blank) return 'Blank cell';
-  const headings = [cell.label, cell.period].map((value) => String(value ?? '').trim()).filter(Boolean);
+  const headings = [cell.label, cell.display_period ?? cell.period].map((value) => String(value ?? '').trim()).filter(Boolean);
   if (headings.length) return [...new Set(headings)].join(' · ');
-  if ((cell.row === 1 || cell.col === 1) && !cell.is_formula && typeof cell.value === 'string') {
-    return cell.value.trim() || cell.ref;
+  const value = cell.display_value ?? cell.value;
+  if ((cell.row === 1 || cell.col === 1) && !cell.is_formula && typeof value === 'string') {
+    return value.trim() || cell.ref;
   }
   return cell.ref;
 }
