@@ -80,6 +80,7 @@ def defined_ranges(wb, sheet_names):
                 if definition.type != "RANGE":
                     raise ValueError(f"unsupported defined name: {definition.attr_text}")
                 for sheet, area in definition.destinations:
+                    sheet = sheet.replace("''", "'")
                     if sheet.casefold() not in sheet_names:
                         raise ValueError(f"unresolved named-range sheet: {sheet}")
                     targets.update(expand(sheet_names[sheet.casefold()], area))
@@ -168,41 +169,43 @@ def extract(book, cached, input_sheets):
     cells, references, uses = {}, [], []
     needed = {tuple(target) for name in names.values() for target in name["targets"]}
     for ws in book.worksheets:
-        for row in ws.iter_rows():
-            for source in row:
-                if source.value is None:
-                    continue
-                ref = source.coordinate
-                is_formula = source.data_type == "f"
-                formula = source.value if is_formula and isinstance(source.value, str) else None
-                if is_formula and formula is None:
-                    formula = getattr(source.value, "text", None)
-                value = cached[ws.title][ref].value if is_formula else source.value
-                label = row[0].value if source.column > 1 and row[0].data_type == "s" and source.row > 1 else None
-                period = ws.cell(1, source.column).value if label and source.row > 1 else None
-                # Assumption inputs are labelled scalar literals on configured sheets.
-                is_input = (
-                    ws.title.casefold() in assumption_sheets and label is not None and not is_formula
-                    and source.data_type not in {"s", "e"}
+        # The loaded cells are sparse; iter_rows() would create the entire used rectangle.
+        for _, source in sorted(ws._cells.items()):
+            if source.value is None:
+                continue
+            ref = source.coordinate
+            is_formula = source.data_type == "f"
+            formula = source.value if is_formula and isinstance(source.value, str) else None
+            if is_formula and formula is None:
+                formula = getattr(source.value, "text", None)
+            value = cached[ws.title][ref].value if is_formula else source.value
+            heading = ws._cells.get((source.row, 1))
+            label = (heading.value if source.column > 1 and source.row > 1
+                     and heading is not None and heading.data_type == "s" else None)
+            period = ws.cell(1, source.column).value if label else None
+            # Assumption inputs are labelled scalar literals on configured sheets.
+            is_input = (
+                ws.title.casefold() in assumption_sheets and label is not None and not is_formula
+                and source.data_type not in {"s", "e"}
+            )
+            cell = cell_id(ws.title, ref)
+            issues, literals, fingerprint, direct = [], [], None, False
+            if is_formula:
+                refs, used, issues, literals, fingerprint, direct = formula_dependencies(
+                    formula, ws.title, names, sheet_names, source.row, source.column
                 )
-                cell = cell_id(ws.title, ref)
-                issues, literals, fingerprint, direct = [], [], None, False
-                if is_formula:
-                    refs, used, issues, literals, fingerprint, direct = formula_dependencies(
-                        formula, ws.title, names, sheet_names, source.row, source.column
-                    )
-                    if not isinstance(source.value, str):
-                        issues = sorted(set(issues) | {f"formula object: {type(source.value).__name__}"})
-                    needed.update(refs)
-                    references.extend({"from": cell, "to": cell_id(*dest)} for dest in sorted(refs))
-                    uses.extend({"from": cell, "to": name} for name in sorted(used))
-                cells[(ws.title, ref)] = {
-                    "id": cell, "sheet": ws.title, "ref": ref, "row": source.row, "col": source.column,
-                    "value": scalar(value), "formula": formula, "is_formula": is_formula, "is_input": is_input,
-                    "label": label, "period": scalar(period), "formula_shape": fingerprint,
-                    "literals": literals, "trace_issues": issues, "direct_ref": direct and not issues,
-                    "is_blank": False,
-                }
+                if not isinstance(source.value, str):
+                    issues = sorted(set(issues) | {f"formula object: {type(source.value).__name__}"})
+                needed.update(refs)
+                references.extend({"from": cell, "to": cell_id(*dest)} for dest in sorted(refs))
+                uses.extend({"from": cell, "to": name} for name in sorted(used))
+            cells[(ws.title, ref)] = {
+                "id": cell, "sheet": ws.title, "ref": ref, "row": source.row, "col": source.column,
+                "value": scalar(value), "formula": formula, "is_formula": is_formula, "is_input": is_input,
+                "label": label, "period": scalar(period), "formula_shape": fingerprint,
+                "literals": literals, "trace_issues": issues, "direct_ref": direct and not issues,
+                "is_blank": False,
+            }
     for sheet, ref in sorted(needed - cells.keys()):
         bounds = range_boundaries(ref)
         cells[(sheet, ref)] = {

@@ -33,7 +33,7 @@ WHERE l.sheet = c.sheet AND r.sheet = c.sheet AND l.row = c.row AND r.row = c.ro
 RETURN c.id AS cell, c.formula AS formula, l.id AS left, r.id AS right ORDER BY cell
 """.strip(),
     "b": """
-MATCH (c:Cell) WHERE c.is_formula AND size(c.literals) > 0
+MATCH (c:Cell) WHERE c.is_formula AND coalesce(size(c.trace_issues), 0) = 0 AND size(c.literals) > 0
 RETURN c.id AS cell, c.formula AS formula, c.literals AS literals ORDER BY cell
 """.strip(),
     "c": """
@@ -49,9 +49,11 @@ WHERE l.sheet = c.sheet AND r.sheet = c.sheet AND l.row = c.row AND r.row = c.ro
 RETURN c.id AS cell, input.id AS source, c.value AS value, l.id AS left, r.id AS right ORDER BY cell
 """.strip(),
 }
-CYCLE = """
-MATCH p=(c:Cell)-[:REFERENCES*1..]->(c)
-RETURN [n IN nodes(p) | n.id] AS path LIMIT 1
+CHECKED_REFERENCES = """
+MATCH (source:Cell)-[:REFERENCES]->(target:Cell)
+WHERE coalesce(size(source.trace_issues), 0) = 0
+  AND coalesce(size(target.trace_issues), 0) = 0
+RETURN source.id AS source, target.id AS target
 """.strip()
 GET_CELL = """
 MATCH (c:Cell {id: $id})
@@ -98,8 +100,31 @@ def trace(db, cell, *, downstream=False):
 
 
 def cycle(db):
-    rows = run(db, CYCLE)
-    return {"has_cycle": bool(rows), "path": rows[0]["path"] if rows else None}
+    # Filter unchecked cells before searching so we never enumerate paths through them.
+    edges = {}
+    for row in run(db, CHECKED_REFERENCES):
+        edges.setdefault(row["source"], []).append(row["target"])
+
+    finished = set()
+    for start in edges:
+        if start in finished:
+            continue
+        stack = [(start, iter(edges[start]))]
+        active = {start: 0}
+        while stack:
+            source, neighbors = stack[-1]
+            target = next(neighbors, None)
+            if target is None:
+                stack.pop()
+                del active[source]
+                finished.add(source)
+            elif target in active:
+                path = [cell for cell, _ in stack[active[target]:]]
+                return {"has_cycle": True, "path": [*path, target]}
+            elif target not in finished:
+                active[target] = len(stack)
+                stack.append((target, iter(edges.get(target, ()))))
+    return {"has_cycle": False, "path": None}
 
 
 AUDIT_FORMULAS = """

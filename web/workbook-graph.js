@@ -215,10 +215,12 @@ export function graphFromWorkbook(workbook) {
     for (const item of source) {
       const { id, ref, row, col, value, isFormula, valueType, formula, formulaIssue } = item;
       const heading = byRef.get('A' + row);
-      const label = col > 1 && row > 1 && !heading?.isFormula && typeof heading?.value === 'string' && heading.valueType !== 'e'
+      const label = col > 1 && row > 1 && !heading?.isFormula && typeof heading?.value === 'string'
+        && !['e', 'd'].includes(heading.valueType)
         ? heading.value : null;
       const period = label && row > 1 ? byRef.get(colLetters(col) + '1')?.value ?? null : null;
-      const isInput = sheet.toLowerCase() === 'assumptions' && label != null && !isFormula && typeof value !== 'string';
+      const isInput = sheet.toLowerCase() === 'assumptions' && label != null && !isFormula
+        && (typeof value !== 'string' || valueType === 'd');
       const cell = {
         id, sheet, ref, row, col, value, formula, label, period, is_formula: isFormula, is_input: isInput,
         is_blank: false, literals: [], trace_issues: [], formula_shape: null, direct_ref: false,

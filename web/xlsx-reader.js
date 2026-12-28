@@ -1,6 +1,7 @@
 // Read the ZIP/XML parts needed for a local spreadsheet dependency graph.
 const MAX_FILE = 12 * 1024 * 1024;
 const MAX_PARTS_TOTAL = 8 * 1024 * 1024;
+const MILLIS_PER_DAY = 86_400_000;
 const decoder = new TextDecoder();
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const parser = new DOMParser();
@@ -36,8 +37,9 @@ function zipDirectory(bytes) {
   }
 
   let requestedBytes = 0;
-  return async (name) => {
+  return async (name, optional = false) => {
     const part = parts.get(name);
+    if (optional && (!part || requestedBytes + part.size > MAX_PARTS_TOTAL)) return null;
     if (!part) throw new Error(`Missing workbook part: ${name}.`);
     requestedBytes += part.size;
     if (requestedBytes > MAX_PARTS_TOTAL) throw new Error('Workbook XML exceeds the 8 MiB import limit.');
@@ -123,9 +125,62 @@ function readString(node) {
     .map((piece) => piece.textContent).join('');
 }
 
-function cellValue(node, strings) {
+function numberFormatSections(id, code = '') {
+  if ((id >= 14 && id <= 17) || id === 22) return ['date'];
+  if ((id >= 18 && id <= 21) || id === 45 || id === 47) return ['time'];
+  if (id === 46) return ['duration'];
+
+  const sections = code.replace(/"[^"]*"|\\.|[_*]./g, '').split(';').slice(0, 3);
+  // Conditional formats do not use the usual positive, negative and zero sections.
+  if (sections.some((section) => /\[[<>=]/.test(section))) return [];
+  return sections.map((section) => {
+    if (/\[(?:hh?|mm?|ss?)\]/i.test(section)) return 'duration';
+    const format = section.replace(/\[[^\]]*\]|AM\/PM|A\/P/gi, '');
+    if (/[dy]|m{3}|g+e/i.test(format) || (/m/i.test(format) && !/[hs]/i.test(format))) return 'date';
+    return /[hs]/i.test(format) ? 'time' : null;
+  });
+}
+
+function readNumberFormats(styles) {
+  const codes = new Map(children(child(styles, 'numFmts'), 'numFmt').map((format) => [
+    Number(format.getAttribute('numFmtId')), format.getAttribute('formatCode') ?? '',
+  ]));
+  return children(child(styles, 'cellXfs'), 'xf').map((style) => {
+    const id = Number(style.getAttribute('numFmtId'));
+    return numberFormatSections(id, codes.get(id));
+  });
+}
+
+function clockText(millis) {
+  return new Date(millis).toISOString().slice(11, -1).replace(/\.000$/, '');
+}
+
+function formattedSerial(number, format, date1904) {
+  const millis = Math.round(number * MILLIS_PER_DAY);
+  if (!Number.isSafeInteger(millis)) return number;
+  if (format === 'duration') {
+    const elapsed = Math.abs(millis);
+    const hours = String(Math.floor(elapsed / 3_600_000)).padStart(2, '0');
+    return (millis < 0 ? '-' : '') + hours + clockText(elapsed % MILLIS_PER_DAY).slice(2);
+  }
+  if (number < 0) return number;
+  const day = Math.floor(millis / MILLIS_PER_DAY);
+  const clock = clockText(millis - day * MILLIS_PER_DAY);
+  if (format === 'time') return clock;
+
+  // Excel includes the fictitious 1900-02-29 in its 1900 date system.
+  if (!date1904 && day === 60) return `1900-02-29T${clock}`;
+  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31);
+  const date = new Date(epoch + (day - (!date1904 && day > 60 ? 1 : 0)) * MILLIS_PER_DAY);
+  return !Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999 ? number : `${date.toISOString().split('T')[0]}T${clock}`;
+}
+
+function cellValue(node, strings, formats, date1904) {
   const type = node.getAttribute('t');
-  if (type === 'inlineStr') return readString(child(node, 'is'));
+  if (type === 'inlineStr') {
+    const inline = child(node, 'is');
+    return inline ? readString(inline) : null;
+  }
   const raw = child(node, 'v')?.textContent;
   if (raw == null || raw === '') return null;
   if (type === 's') {
@@ -136,20 +191,24 @@ function cellValue(node, strings) {
   if (type === 'str' || type === 'e' || type === 'd') return raw;
   const number = Number(raw);
   if (!Number.isFinite(number)) throw new Error('Invalid spreadsheet number.');
-  return number;
+  const sections = formats[Number(node.getAttribute('s'))] ?? [];
+  const index = number === 0 && sections.length > 2 ? 2 : number < 0 && sections.length > 1 ? 1 : 0;
+  const format = sections[index];
+  return format ? formattedSerial(number, format, date1904) : number;
 }
 
-function readSheet(root, strings) {
+function readSheet(root, strings, formats, date1904) {
   const byRow = children(child(root, 'sheetData'), 'row');
   return byRow.flatMap((row) => children(row, 'c').flatMap((cell) => {
     const formulaNode = child(cell, 'f');
-    const value = cellValue(cell, strings);
+    const type = cell.getAttribute('t');
+    const value = cellValue(cell, strings, formats, date1904);
     if (!formulaNode && value == null) return [];
     const formulaType = formulaNode?.getAttribute('t');
     return [{
       ref: (cell.getAttribute('r') ?? '').toUpperCase(),
       value,
-      valueType: cell.getAttribute('t'),
+      valueType: (type == null || type === 'n') && typeof value === 'string' ? 'd' : type,
       isFormula: Boolean(formulaNode),
       formula: formulaNode?.textContent ? '=' + formulaNode.textContent : null,
       formulaIssue: formulaType && formulaType !== 'normal' && !formulaNode.textContent
@@ -172,15 +231,21 @@ export async function readXlsx(file) {
 
   const stringsPart = [...relationships.values()].find(({ type }) => type === 'sharedStrings');
   const strings = stringsPart ? children(await xml(stringsPart.path, 'sst'), 'si').map(readString) : [];
-  const sheets = [];
+  const sheetParts = [];
   for (const node of sheetNodes) {
     const name = node.getAttribute('name');
     const id = [...node.attributes].find((attribute) => attribute.localName === 'id')?.value;
     const rel = relationships.get(id);
     if (!name || rel?.type !== 'worksheet') throw new Error('This workbook contains an unsupported sheet type.');
-    const cells = readSheet(await xml(rel.path, 'worksheet'), strings);
-    sheets.push({ name, cells });
+    sheetParts.push({ name, root: await xml(rel.path, 'worksheet') });
   }
+
+  // Read optional styles after the required worksheet parts have used their share of the limit.
+  const stylesPart = [...relationships.values()].find(({ type }) => type === 'styles');
+  const styles = stylesPart ? await readPart(stylesPart.path, true) : null;
+  const formats = styles ? readNumberFormats(parseXML(styles, 'styleSheet')) : [];
+  const date1904 = ['1', 'true'].includes(child(workbook, 'workbookPr')?.getAttribute('date1904'));
+  const sheets = sheetParts.map(({ name, root }) => ({ name, cells: readSheet(root, strings, formats, date1904) }));
   const names = children(child(workbook, 'definedNames'), 'definedName').map((node) => {
     const scopeIndex = node.getAttribute('localSheetId');
     const scope = scopeIndex == null ? null : sheets[Number(scopeIndex)]?.name;
