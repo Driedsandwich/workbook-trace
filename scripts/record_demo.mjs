@@ -135,6 +135,75 @@ try {
     }
     console.log('Saved dates and formula caches pass in both Excel date systems.');
 
+    const picker = page.locator('#workbook-file');
+    const importStatus = page.locator('#file-status');
+    const readFixture = async (name) => {
+      await picker.setInputFiles(join(root, 'tests/fixtures', name));
+      await page.waitForFunction(() => !document.querySelector('#workbook-file').disabled);
+      return importStatus.textContent();
+    };
+    const ask = async (text) => {
+      await page.locator('#question').fill(text);
+      await page.locator('#ask-button').click();
+    };
+    const detail = page.locator('.cell-data code');
+    const matches = page.locator('.cell-button');
+    const fxValue = page.locator('#fx-value');
+    const fxApply = page.locator('#fx-apply');
+
+    const styleStatus = await readFixture('utf16_styles.xlsx');
+    let valueWithoutStyles = null;
+    if (styleStatus.startsWith('Loaded locally.')) {
+      await ask('数値!A1');
+      valueWithoutStyles = await detail.textContent();
+    }
+
+    await readFixture('formatted_values.xlsx');
+    const generalValues = [];
+    for (const address of ['数値!A1', '数値!B1']) {
+      await ask(address);
+      generalValues.push(await detail.textContent());
+    }
+    await ask('45351');
+    const serialMatches = await matches.allTextContents();
+    await ask('2024-02-29');
+    const dateMatches = await matches.allTextContents();
+    await page.getByRole('button', { name: 'Which formulas look unusual?' }).click();
+    const copiedValues = await page.getByRole('button', { name: /Value replaces an assumption reference/ })
+      .locator('code').allTextContents();
+    const formattedFx = await fxValue.inputValue();
+    const fxEdits = [];
+    if (await fxApply.isEnabled()) {
+      for (const value of ['155', '160']) {
+        await fxValue.fill(value);
+        await fxApply.click();
+        await ask('Assumptions!B4');
+        fxEdits.push(await detail.textContent());
+      }
+    }
+
+    await readFixture('iso_date_heading.xlsx');
+    await ask('2024-02-29');
+    const isoHeadingMatches = await matches.allTextContents();
+    const isoWorkbookFx = await fxValue.inputValue();
+    assert.deepEqual(
+      { styleStatus, valueWithoutStyles, generalValues, serialMatches, dateMatches, copiedValues,
+        formattedFx, fxEdits, isoHeadingMatches, isoWorkbookFx },
+      {
+        styleStatus: 'Loaded locally. 0 formulas parsed without unresolved references.',
+        valueWithoutStyles: '45351',
+        generalValues: ['42', '42'],
+        serialMatches: ['計算!B1', '計算!B2', '計算!B3'],
+        dateMatches: ['計算!B1', '計算!B2', '計算!B3'],
+        copiedValues: ['計算!C2'],
+        formattedFx: '150',
+        fxEdits: ['155', '160'],
+        isoHeadingMatches: ['Assumptions!B2'],
+        isoWorkbookFx: '150',
+      },
+    );
+    console.log('Optional styles, numeric formats, audit comparisons, date lookups and FX edits pass.');
+
     await page.getByRole('button', { name: 'Load large sample' }).click();
     await wait('5,663', '.result-count');
     const status = page.locator('#file-status');

@@ -49,7 +49,8 @@ function el(tag, className, content) {
   return element;
 }
 
-function localValue(value) {
+function localValue(cell) {
+  const value = cell.display_value ?? cell.value;
   return value == null ? '—' : String(value);
 }
 
@@ -91,8 +92,8 @@ function findingEvidence(finding) {
   switch (finding.rule) {
     case 'a': return `${finding.formula} · neighbors ${finding.left} and ${finding.right}`;
     case 'b': return `${finding.formula} · literal ${finding.literals.join(', ')}`;
-    case 'c': return `Value ${localValue(finding.value)}`;
-    case 'd': return `Value ${localValue(finding.value)} · expected reference suggested by neighbors: ${finding.source}`;
+    case 'c': return `Value ${localValue(cellsById.get(finding.cell))}`;
+    case 'd': return `Value ${localValue(cellsById.get(finding.cell))} · expected reference suggested by neighbors: ${finding.source}`;
   }
 }
 
@@ -156,8 +157,9 @@ function renderAnswer(result) {
   hero.append(metrics);
   if (result.source) {
     const context = el('p', 'secondary answer-context');
-    const displayName = cellHeading(cellsById.get(result.source.cell));
-    const detail = result.source.formula ?? localValue(result.source.value);
+    const cell = cellsById.get(result.source.cell);
+    const displayName = cellHeading(cell);
+    const detail = result.source.formula ?? localValue(cell);
     context.append(`${displayName} · `, el('code', '', result.source.cell), ' · ', el('code', '', detail));
     hero.append(context);
   }
@@ -245,7 +247,7 @@ function selectCell(id) {
       const step = cellsById.get(point);
       const item = el('li', 'path-step');
       const name = el('span', 'step-name', cellHeading(step));
-      if (step.is_input && step.value != null) name.append(el('span', 'secondary', ` · ${localValue(step.value)}`));
+      if (step.is_input && step.value != null) name.append(el('span', 'secondary', ` · ${localValue(step)}`));
       item.append(name, el('code', 'step-address', point));
       return item;
     }));
@@ -254,10 +256,10 @@ function selectCell(id) {
   if (cellData) {
     cellData.replaceChildren();
     if (cell) {
-      const detail = cell.is_formula ? cell.formula ?? 'Unresolved formula' : localValue(cell.value);
+      const detail = cell.is_formula ? cell.formula ?? 'Unresolved formula' : localValue(cell);
       cellData.append(el('strong', 'cell-heading', cellHeading(cell)), el('code', '', detail));
       if (cell.is_formula) {
-        const cacheMessage = cell.value == null ? 'No cached formula value' : `Cached value ${localValue(cell.value)}`;
+        const cacheMessage = cell.value == null ? 'No cached formula value' : `Cached value ${localValue(cell)}`;
         cellData.append(el('span', '', cacheMessage));
       }
       if (cell.trace_issues?.length) {
@@ -324,7 +326,9 @@ find('fx-form').addEventListener('submit', (event) => {
   try {
     const value = fxInput.valueAsNumber;
     changeFxRate(db, fx.cell, value);
-    cellsById.get(fx.cell).value = value;
+    const cell = cellsById.get(fx.cell);
+    cell.value = value;
+    delete cell.display_value;
     refreshFxTool();
     if (answer) {
       const activeCell = selected;

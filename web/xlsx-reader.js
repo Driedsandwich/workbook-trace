@@ -135,7 +135,7 @@ function numberFormatSections(id, code = '') {
   if (sections.some((section) => /\[[<>=]/.test(section))) return [];
   return sections.map((section) => {
     if (/\[(?:hh?|mm?|ss?)\]/i.test(section)) return 'duration';
-    const format = section.replace(/\[[^\]]*\]|AM\/PM|A\/P/gi, '');
+    const format = section.replace(/\[[^\]]*\]|AM\/PM|A\/P|\bGeneral\b/gi, '');
     if (/[dy]|m{3}|g+e/i.test(format) || (/m/i.test(format) && !/[hs]/i.test(format))) return 'date';
     return /[hs]/i.test(format) ? 'time' : null;
   });
@@ -157,13 +157,13 @@ function clockText(millis) {
 
 function formattedSerial(number, format, date1904) {
   const millis = Math.round(number * MILLIS_PER_DAY);
-  if (!Number.isSafeInteger(millis)) return number;
+  if (!Number.isSafeInteger(millis)) return null;
   if (format === 'duration') {
     const elapsed = Math.abs(millis);
     const hours = String(Math.floor(elapsed / 3_600_000)).padStart(2, '0');
     return (millis < 0 ? '-' : '') + hours + clockText(elapsed % MILLIS_PER_DAY).slice(2);
   }
-  if (number < 0) return number;
+  if (number < 0) return null;
   const day = Math.floor(millis / MILLIS_PER_DAY);
   const clock = clockText(millis - day * MILLIS_PER_DAY);
   if (format === 'time') return clock;
@@ -172,10 +172,10 @@ function formattedSerial(number, format, date1904) {
   if (!date1904 && day === 60) return `1900-02-29T${clock}`;
   const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31);
   const date = new Date(epoch + (day - (!date1904 && day > 60 ? 1 : 0)) * MILLIS_PER_DAY);
-  return !Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999 ? number : `${date.toISOString().split('T')[0]}T${clock}`;
+  return !Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999 ? null : `${date.toISOString().split('T')[0]}T${clock}`;
 }
 
-function cellValue(node, strings, formats, date1904) {
+function cellValue(node, strings) {
   const type = node.getAttribute('t');
   if (type === 'inlineStr') {
     const inline = child(node, 'is');
@@ -191,24 +191,30 @@ function cellValue(node, strings, formats, date1904) {
   if (type === 'str' || type === 'e' || type === 'd') return raw;
   const number = Number(raw);
   if (!Number.isFinite(number)) throw new Error('Invalid spreadsheet number.');
+  return number;
+}
+
+function formatSavedValue(node, number, formats, date1904) {
+  if (typeof number !== 'number') return null;
   const sections = formats[Number(node.getAttribute('s'))] ?? [];
   const index = number === 0 && sections.length > 2 ? 2 : number < 0 && sections.length > 1 ? 1 : 0;
   const format = sections[index];
-  return format ? formattedSerial(number, format, date1904) : number;
+  return format ? formattedSerial(number, format, date1904) : null;
 }
 
 function readSheet(root, strings, formats, date1904) {
   const byRow = children(child(root, 'sheetData'), 'row');
   return byRow.flatMap((row) => children(row, 'c').flatMap((cell) => {
     const formulaNode = child(cell, 'f');
-    const type = cell.getAttribute('t');
-    const value = cellValue(cell, strings, formats, date1904);
+    const value = cellValue(cell, strings);
     if (!formulaNode && value == null) return [];
     const formulaType = formulaNode?.getAttribute('t');
+    const displayValue = formatSavedValue(cell, value, formats, date1904);
     return [{
       ref: (cell.getAttribute('r') ?? '').toUpperCase(),
       value,
-      valueType: (type == null || type === 'n') && typeof value === 'string' ? 'd' : type,
+      valueType: cell.getAttribute('t'),
+      ...(displayValue == null ? {} : { displayValue }),
       isFormula: Boolean(formulaNode),
       formula: formulaNode?.textContent ? '=' + formulaNode.textContent : null,
       formulaIssue: formulaType && formulaType !== 'normal' && !formulaNode.textContent
@@ -242,8 +248,15 @@ export async function readXlsx(file) {
 
   // Read optional styles after the required worksheet parts have used their share of the limit.
   const stylesPart = [...relationships.values()].find(({ type }) => type === 'styles');
-  const styles = stylesPart ? await readPart(stylesPart.path, true) : null;
-  const formats = styles ? readNumberFormats(parseXML(styles, 'styleSheet')) : [];
+  let formats = [];
+  if (stylesPart) {
+    try {
+      const styles = await readPart(stylesPart.path, true);
+      if (styles) formats = readNumberFormats(parseXML(styles, 'styleSheet'));
+    } catch {
+      // An unreadable styles part does not prevent tracing saved cells and formulas.
+    }
+  }
   const date1904 = ['1', 'true'].includes(child(workbook, 'workbookPr')?.getAttribute('date1904'));
   const sheets = sheetParts.map(({ name, root }) => ({ name, cells: readSheet(root, strings, formats, date1904) }));
   const names = children(child(workbook, 'definedNames'), 'definedName').map((node) => {
