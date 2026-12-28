@@ -57,7 +57,7 @@ python -m workbooktrace audit
 python -m workbooktrace find 'FX rate'
 ```
 
-`audit` also returns `not_checked`: formulas whose references could not all be read, for example a range of more than 10,000 cells. The findings and the cycle check say nothing about those formulas.
+`audit` also returns `not_checked`: formulas whose references could not all be read, for example a range of more than 10,000 cells. Those formulas are excluded from formula findings. The returned cycle, if present, uses only checked cells.
 
 Use `python -m workbooktrace --db my_workbook.rl summary` to query a different store. The `wbtrace` entry point accepts the same commands.
 
@@ -157,7 +157,7 @@ WorkbookTrace is Apache-2.0. Relate Python and the vendored `@relate/relate-wasm
 
 - The shipped workbooks and evaluation are synthetic. Regularly generated sheets can let strong models infer structure from values. Real workbooks tend to be less regular.
 - The graph captures explicit A1 cell references, absolute or mixed references, rectangular ranges of up to 10,000 cells, cross-sheet references including quoted sheet names, and workbook- or sheet-scoped names that resolve to static ranges. It reads these references inside formulas and operators, including function arguments. It models the written references across both branches of a conditional.
-- Dynamic references such as `INDIRECT` and `OFFSET`, external workbooks, 3D ranges, structured table references, whole-row or whole-column ranges, intersections, spill references and formula names that need evaluation are outside the supported reference model. Array and data-table formula semantics are unsupported. The browser also flags shared-formula cells with omitted formula text. The parser can retain identified references when other parts are unresolved, so traces can be incomplete. For your own workbook, the browser accepts `.xlsx` files up to 12 MiB, reads up to 8 MiB of expanded workbook parts, and rejects workbooks with more than 400 cells (including referenced blank cells), 2,000 references, 100 defined names or 8 worksheets. The CLI builder (`python -m workbooktrace build`) does not apply these cell, reference, name or sheet caps.
-- WorkbookTrace reads saved values when present. The small example has no saved formula values. There is no formula recalculation or VBA/macro support. Impact shows which cells can depend on an input. Audit findings are heuristics for review.
+- Dynamic references such as `INDIRECT` and `OFFSET`, external workbooks, 3D ranges, structured table references, whole-row or whole-column ranges, intersections, spill references and formula names that need evaluation are outside the supported reference model. Array and data-table formula semantics are unsupported. The browser also flags shared-formula cells with omitted formula text. The parser can retain identified references when other parts are unresolved, so traces can be incomplete. For your own workbook, the browser accepts `.xlsx` files up to 12 MiB, reads up to 8 MiB of expanded workbook parts, and rejects workbooks with more than 400 populated or referenced cells, 2,000 references, 100 defined names or 8 worksheets. The CLI builder (`python -m workbooktrace build`) does not apply these cell, reference, name or sheet caps.
+- WorkbookTrace reads saved values when present. In the browser, common date, time and duration formats are displayed as text using the workbook’s date system. Conditional or unavailable number formats leave the stored number as-is. The small example has no saved formula values. There is no formula recalculation or VBA/macro support. Impact shows which cells can depend on an input. Audit findings are heuristics for review.
 
 GitHub topics `relate` and `relate-neo4j-hackathon`.

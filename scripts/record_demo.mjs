@@ -40,7 +40,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.WORKBOOKTRACE_CHROMIUM });
   if (!check) await mkdir(out, { recursive: true });
   const context = await browser.newContext(check
-    ? { viewport: { width: 960, height: 900 } }
+    ? { viewport: { width: 960, height: 900 }, timezoneId: 'Pacific/Honolulu' }
     : { viewport: size, recordVideo: { dir: out, size } });
   await context.route('**/*', (route) => {
     if (route.request().url().startsWith(url)) return route.continue();
@@ -107,6 +107,34 @@ try {
   await step('06', 'two-model-results');
 
   if (check) {
+    // The fixtures use numeric date styles and a saved formula result in both date systems.
+    for (const [epoch, expected] of [
+      ['1900', [
+        ['A2', '2024-02-29T00:00:00'],
+        ['B1', '1900-02-28T00:00:00'],
+        ['B2', '1900-02-29T00:00:00'],
+        ['B3', '1900-03-01T00:00:00'],
+        ['C1', '23:59:59.500'],
+        ['C2', '36:30:00'],
+        ['C3', '-0.5'],
+        ['D1', '-42'],
+        ['E1', '2020-05-09T00:00:00'],
+        ['F1', '5'],
+        ['G1', '-1'],
+      ]],
+      ['1904', [['D1', '1904-01-01T00:00:00']]],
+    ]) {
+      await page.locator('#workbook-file').setInputFiles(join(root, 'tests/fixtures', `saved_dates_${epoch}.xlsx`));
+      await wait('1 formulas parsed', '#file-status');
+      for (const [ref, value] of [['A1', 'Cached value 2024-03-01T00:00:00.500'], ...expected]) {
+        await page.locator('#question').fill(`Dates!${ref}`);
+        await page.locator('#ask-button').click();
+        const field = ref === 'A1' ? '.cell-data span' : '.cell-data code';
+        assert.equal(await page.locator(field).textContent(), value, `${epoch} system, Dates!${ref}`);
+      }
+    }
+    console.log('Saved dates and formula caches pass in both Excel date systems.');
+
     await page.getByRole('button', { name: 'Load large sample' }).click();
     await wait('5,663', '.result-count');
     const status = page.locator('#file-status');
@@ -115,6 +143,30 @@ try {
     await page.getByRole('button', { name: 'Load sample', exact: true }).click();
     await wait('151', '.result-count');
     console.log('960 px layout, subpath assets, sample restore and local-only requests pass.');
+
+    // The workbook has 400 empty inline cells, a stored empty string, and a merged range.
+    const previousStatus = await status.textContent();
+    await page.locator('#workbook-file').setInputFiles(join(root, 'tests/fixtures/empty_cells.xlsx'));
+    await page.waitForFunction((previous) => {
+      const message = document.querySelector('#file-status').textContent;
+      return message !== previous && message !== 'Reading workbook locally…';
+    }, previousStatus);
+    assert.match(await status.textContent(), /^Loaded locally\./);
+    assert.equal(await page.locator('.result-count').textContent(), '6');
+    await page.getByText('Explore all 6 cells').click();
+    for (const [ref, heading, value] of [
+      ['B2', 'B2', '0'],
+      ['C2', 'Blank cell', '—'],
+      ['D2', 'Blank cell', '—'],
+      ['B3', 'Blank cell', '—'],
+      ['B4', 'B4', ''],
+      ['B5', 'Blank cell', '—'],
+    ]) {
+      await page.getByRole('button', { name: `Inputs!${ref}`, exact: true }).click();
+      assert.equal(await page.locator('.cell-heading').textContent(), heading, ref);
+      assert.equal(await page.locator('.cell-data code').textContent(), value, ref);
+    }
+    console.log('Empty inline cells and merged-range precedents pass.');
   }
   assert.deepEqual(issues, []);
   const raw = page.video();
