@@ -69,6 +69,31 @@ def normalized_reference(value, row, col):
     return prefix + A1.sub(relative, coordinate)
 
 
+def reference_tokens(formula):
+    tokens = Tokenizer(formula).items
+    result = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        end, value = i, token.value
+        if token.subtype == Token.RANGE:
+            while end + 2 < len(tokens):
+                space, right = tokens[end + 1:end + 3]
+                if (space.type != Token.WSPACE or right.subtype != Token.RANGE
+                        or not (value.endswith(":") or right.value.startswith(":"))):
+                    break
+                value += right.value
+                end += 2
+            if end > i:
+                sheet, area = split_target(value)
+                if ":" in area and A1_RANGE.fullmatch(area) and not any(c in (sheet or "") for c in ":["):
+                    token.value = value
+                    i = end
+        result.append(token)
+        i += 1
+    return result
+
+
 def defined_ranges(wb, sheet_names):
     names = {}
     groups = [(None, wb.defined_names)] + [(ws.title, ws.defined_names) for ws in wb.worksheets]
@@ -77,7 +102,10 @@ def defined_ranges(wb, sheet_names):
             targets = set()
             issues = []
             try:
-                if definition.type != "RANGE":
+                parts = [token for token in Tokenizer("=" + definition.value).items if token.type != Token.WSPACE]
+                if (definition.type != "RANGE" or len(parts) % 2 == 0
+                        or any(token.subtype != Token.RANGE for token in parts[::2])
+                        or any((token.type, token.value) != (Token.OP_IN, ",") for token in parts[1::2])):
                     raise ValueError(f"unsupported defined name: {definition.attr_text}")
                 for sheet, area in definition.destinations:
                     sheet = sheet.replace("''", "'")
@@ -100,7 +128,7 @@ def formula_dependencies(formula, sheet, names, sheet_names, row, col):
     references, used_names, issues = set(), set(), set()
     numbers, shape = [], []
     try:
-        tokens = Tokenizer(formula).items if formula else []
+        tokens = reference_tokens(formula) if formula else []
         if not tokens:
             raise ValueError("unsupported formula object or empty formula")
     except (TokenizerError, ValueError) as error:
@@ -123,6 +151,9 @@ def formula_dependencies(formula, sheet, names, sheet_names, row, col):
         if token.type == Token.OPERAND and token.subtype == Token.NUMBER:
             numbers.append(value)
         if token.type == Token.OPERAND and token.subtype == Token.RANGE:
+            # openpyxl splits a deleted sheet's #REF! from its attached address.
+            if i and tokens[i - 1].subtype == Token.ERROR and tokens[i - 1].value == "#REF!":
+                continue
             fingerprint = normalized_reference(value, row, col)
             target_sheet, coordinate = split_target(value)
             try:
@@ -182,7 +213,12 @@ def extract(book, cached, input_sheets):
             heading = ws._cells.get((source.row, 1))
             label = (heading.value if source.column > 1 and source.row > 1
                      and heading is not None and heading.data_type == "s" else None)
-            period = ws.cell(1, source.column).value if label else None
+            period = None
+            if label:
+                column_heading = ws.cell(1, source.column)
+                period = column_heading.value
+                if column_heading.data_type == "f" and not isinstance(period, str):
+                    period = cached[ws.title].cell(1, source.column).value
             # Assumption inputs are labelled scalar literals on configured sheets.
             is_input = (
                 ws.title.casefold() in assumption_sheets and label is not None and not is_formula

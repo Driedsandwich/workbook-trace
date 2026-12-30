@@ -35,6 +35,7 @@ let fx;
 let fxId;
 let answer;
 let selected;
+let selectedRule;
 let pathList;
 let cellData;
 let pathMeta;
@@ -61,7 +62,7 @@ function installGraph(nextDb, nextGraph, filename) {
   cellsById = new Map(graph.cells.map((cell) => [cell.id, cell]));
   paintGraph = makeGraph(find('graph'), graph, (id) => {
     if (answer?.rows.some((row) => row.cell === id) || answer?.source?.cell === id) {
-      selectCell(id);
+      selectCell(id, id === selected ? selectedRule : undefined);
     } else {
       ask(id);
     }
@@ -181,13 +182,14 @@ function renderAnswer(result) {
       const button = el('button', 'finding-button');
       button.type = 'button';
       button.dataset.cell = finding.cell;
+      button.dataset.rule = finding.rule;
       button.append(
         el('code', '', finding.cell),
         el('span', 'secondary', cellHeading(cellsById.get(finding.cell))),
         el('strong', '', finding.reason),
         el('span', 'secondary', findingEvidence(finding)),
       );
-      button.addEventListener('click', () => selectCell(finding.cell));
+      button.addEventListener('click', () => selectCell(finding.cell, finding.rule));
       item.append(button);
       findings.append(item);
     }
@@ -216,10 +218,12 @@ function renderAnswer(result) {
   selectCell(selected);
 }
 
-function selectCell(id) {
+function selectCell(id, rule) {
   selected = id;
   const rows = answer?.rows ?? [];
-  const row = rows.find((item) => item.cell === id);
+  const row = rows.find((item) => item.cell === id && item.rule === rule)
+    ?? rows.find((item) => item.cell === id);
+  selectedRule = row?.rule;
   const cell = cellsById.get(id);
   const reached = new Set(rows.map((item) => item.cell));
   const strongEdges = new Set();
@@ -268,8 +272,9 @@ function selectCell(id) {
     }
   }
 
-  for (const button of answerBody.querySelectorAll('[data-cell]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.cell === id));
+  const cellButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (answerBody.querySelectorAll('[data-cell]'));
+  for (const button of cellButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.cell === id && button.dataset.rule === selectedRule));
   }
   find('graph-selection').textContent = cell ? `Selected ${cell.id}` : '';
   const description = path.length > 1 ? `Highlighted path: ${path.join(', ')}.`
@@ -332,8 +337,11 @@ find('fx-form').addEventListener('submit', (event) => {
     refreshFxTool();
     if (answer) {
       const activeCell = selected;
+      const activeRule = selectedRule;
       renderAnswer(answerCurrentQuestion());
-      if (activeCell === answer.source?.cell || answer.rows.some(({ cell }) => cell === activeCell)) selectCell(activeCell);
+      if (activeCell === answer.source?.cell || answer.rows.some(({ cell }) => cell === activeCell)) {
+        selectCell(activeCell, activeRule);
+      }
     }
   } catch (error) {
     fxReach.textContent = error.message;
