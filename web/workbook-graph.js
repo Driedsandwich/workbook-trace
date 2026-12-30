@@ -64,6 +64,32 @@ function tokens(text) {
   return result;
 }
 
+function joinSpacedRanges(parts) {
+  const result = [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    let { value } = part;
+    let end = i;
+    if (part.type === 'operand') {
+      while (parts[end + 1]?.type === 'space' && parts[end + 2]?.type === 'operand') {
+        const right = parts[end + 2].value;
+        if (!value.endsWith(':') && !right.startsWith(':')) break;
+        value += right;
+        end += 2;
+      }
+      if (end > i) {
+        const [sheet, area] = splitReference(value);
+        if (area.includes(':') && AREA.test(area) && !/[:\[]/.test(sheet ?? '')) {
+          part.value = value;
+          i = end;
+        }
+      }
+    }
+    result.push(part);
+  }
+  return result;
+}
+
 function inspectFormula(cell, sheetNames, names, formulaIssue) {
   const { formula, sheet, row, col } = cell;
   const references = new Set();
@@ -75,7 +101,7 @@ function inspectFormula(cell, sheetNames, names, formulaIssue) {
 
   let partsIn;
   try {
-    partsIn = tokens((formula ?? '').slice(1));
+    partsIn = joinSpacedRanges(tokens((formula ?? '').slice(1)));
   } catch (error) {
     issues.add(error.message);
     partsIn = [];

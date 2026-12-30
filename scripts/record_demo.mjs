@@ -204,6 +204,24 @@ try {
     );
     console.log('Optional styles, numeric formats, audit comparisons, date lookups and FX edits pass.');
 
+    await readFixture('audit_selection.xlsx');
+    await page.getByRole('button', { name: 'Which formulas look unusual?' }).click();
+    const activeFinding = page.locator('.finding-button[aria-pressed="true"]');
+    const replacement = page.locator('.finding-button').filter({
+      hasText: 'Value replaces an assumption reference',
+    });
+    await replacement.click();
+    for (const update of [false, true]) {
+      if (update) {
+        await fxValue.fill('121');
+        await fxApply.click();
+      }
+      assert.equal(await activeFinding.count(), 1);
+      assert.equal(await activeFinding.locator('code').textContent(), 'Assumptions!D6');
+      assert.match(await activeFinding.textContent(), /Value replaces an assumption reference/);
+      assert.equal(await page.locator('.route-line').count(), 2);
+    }
+
     await page.getByRole('button', { name: 'Load large sample' }).click();
     await wait('5,663', '.result-count');
     const status = page.locator('#file-status');
