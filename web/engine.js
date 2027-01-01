@@ -27,9 +27,10 @@ WHERE c.is_formula AND toLower(c.label) = 'profit jpy'
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
 
+// A date saved as text is an input too, but it is not a rate.
 const FX_RATE = `
 MATCH (c:Cell)
-WHERE c.is_input AND (toLower(c.label) = 'fx rate' OR c.id = $id)
+WHERE c.is_input AND c.value <> toString(c.value) AND (toLower(c.label) = 'fx rate' OR c.id = $id)
 RETURN ${CELL_FIELDS}
 ORDER BY cell`.trim();
 

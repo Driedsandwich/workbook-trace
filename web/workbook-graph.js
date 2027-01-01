@@ -239,12 +239,13 @@ export function graphFromWorkbook(workbook) {
     const byRef = new Map(source.map((cell) => [cell.ref, cell]));
     if (byRef.size !== source.length) throw new Error('Duplicate cell address in a worksheet.');
     for (const item of source) {
-      const { id, ref, row, col, value, displayValue, isFormula, formula, formulaIssue } = item;
+      const { id, ref, row, col, value, valueType, displayValue, isFormula, formula, formulaIssue } = item;
       const heading = byRef.get('A' + row);
       const label = col > 1 && row > 1 && !heading?.isFormula && typeof heading?.value === 'string' && heading.valueType !== 'e'
         ? heading.value : null;
       const period = label ? byRef.get(colLetters(col) + '1') : null;
-      const isInput = sheet.toLowerCase() === 'assumptions' && label != null && !isFormula && typeof value !== 'string';
+      const isInput = sheet.toLowerCase() === 'assumptions' && label != null && !isFormula
+        && (typeof value !== 'string' || valueType === 'd');
       const cell = {
         id, sheet, ref, row, col, value, formula, label, period: period?.value ?? null, is_formula: isFormula, is_input: isInput,
         is_blank: false, literals: [], trace_issues: [], formula_shape: null, direct_ref: false,
